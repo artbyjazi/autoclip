@@ -1,5 +1,55 @@
 # AutoClip local pipeline investigation
 
+## Reliability pass 2: artifact revisions, exports and cancellation
+
+- Pipeline jobs, manual exports and dependent clip edits now share one
+  process-wide resource gate. This protects the 4 GB GPU when review exports
+  and queued jobs overlap. Existing stage execution order is unchanged.
+  Disconnected export requests retain ownership until their render completes.
+- Trims are checked against source duration and must contain timed speech.
+  Caption edits/removals are preserved within the old interval; expanding a
+  trim adds raw transcript words only for the newly included interval.
+  Caption edits and trim metadata are updated in one database transaction.
+- Crop paths record their source interval and aspect ratio. A trim or ratio
+  change triggers recomputation; legacy caches are rebuilt when their revision
+  cannot be established. Review reloads crop paths and words after trims and
+  ignores stale responses from previously selected clips.
+- New export storage paths include clip and export IDs, so duplicate titles
+  and different style versions cannot overwrite historical exports. Render
+  workspaces also use the full destination identity. Media is encoded to a
+  partial MP4 and published only after successful completion.
+- Completion markers fingerprint source file identity, boundaries, captions,
+  crop plan, style and encoder settings. Pipeline retries reuse matching
+  completed outputs and create neither duplicate records nor unnecessary
+  renders. Legacy exports without markers remain accessible but are not
+  assumed to be safe resume checkpoints.
+- Audio extraction, transcript JSON, crop JSON and silence JSON are published
+  atomically. Existing WAVs are checked for expected duration and a complete
+  final frame before reuse. Partial renders and temporary files are never
+  treated as completed artifacts.
+- Cancellation uses a shared exception across transcription, FFmpeg and face
+  tracking. Active provider requests are cancelled and Ollama release still
+  runs. FFmpeg progress reads cannot prevent cancellation when stdout stalls;
+  stderr is drained to a temporary file to avoid pipe deadlocks.
+- Shutdown requests cancellation and joins the worker thread. Interrupted jobs
+  are left queued for the next startup; explicit user cancellation stays
+  cancelled. Cancellation is cooperative: individual native inference calls,
+  optional diarization and a scene-detection call finish before their next
+  cancellation checkpoint. The gate is scoped to one application process.
+
+Validation includes isolated regressions for duplicate titles, export history,
+resume fingerprints, failed render publication, trim/caption reconciliation,
+resource contention, stalled FFmpeg cancellation, provider cleanup and joined
+shutdown. No new dependencies or paid API requests were introduced.
+
+Validation results: 308 fast tests passed (43 slow/e2e/golden deselected),
+19 real FFmpeg render tests passed, and 24 NASA/JWST real-media pipeline tests
+passed, including unchanged export record IDs and file timestamps on resume.
+Ruff, whitespace checks and the frontend production build passed. Runs used
+`uv run --no-sync` with the existing project environment and the installed
+FFmpeg directory on PATH. This is functional verification, not a new GPU
+performance benchmark.
+
 ## Reliability pass 1: settings and highlight diagnostics
 
 Queued jobs now validate and use their saved settings snapshot; legacy jobs

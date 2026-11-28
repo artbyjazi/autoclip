@@ -12,8 +12,10 @@ same runner serves the CLI (a progress bar) and the web API (an SSE stream).
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
+import wave
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,7 +31,8 @@ from . import Stage, captions, export, ffmpeg, highlights, prepare, transcribe
 from .prepare import Silence
 from .reframe import ReframeConfig, build_crop_path
 from .reframe.croppath import CropPath
-from .transcript import Transcript
+from .resources import PipelineCancelled, async_resources
+from .transcript import Transcript, Word
 
 log = logging.getLogger(__name__)
 
@@ -45,8 +48,7 @@ STAGE_WEIGHTS: dict[Stage, float] = {
 }
 
 
-class JobCancelled(RuntimeError):
-    """The job was cancelled by the user."""
+JobCancelled = PipelineCancelled
 
 
 class PipelineError(RuntimeError):
@@ -166,6 +168,7 @@ class PipelineRunner:
 
     def _stage_progress(self, stage: Stage) -> Callable[[float], None]:
         def report(fraction: float) -> None:
+            self._check_cancelled()
             self._emit(stage, max(0.0, min(1.0, fraction)))
 
         return report
@@ -174,7 +177,17 @@ class PipelineRunner:
 
     async def run(self) -> list[Clip]:
         """Run the full pipeline and return the exported clips."""
-        store.update_job(self.job.id, status="running", started_at=utcnow(), error=None)
+        try:
+            async with async_resources(self._is_cancelled):
+                return await self._run_stages()
+        except JobCancelled:
+            store.update_job(self.job.id, status="cancelled", finished_at=utcnow(), error=None)
+            raise
+
+    async def _run_stages(self) -> list[Clip]:
+        store.update_job(
+            self.job.id, status="running", started_at=utcnow(), finished_at=None, error=None
+        )
 
         try:
             audio = self._stage_prepare()
@@ -184,6 +197,7 @@ class PipelineRunner:
             crop_paths = self._stage_reframe(clips, transcript)
             self._stage_captions(clips, transcript)
             self._stage_export(clips, transcript, crop_paths)
+            self._check_cancelled()
         except JobCancelled:
             store.update_job(self.job.id, status="cancelled", finished_at=utcnow(), progress=0.0)
             raise
@@ -202,7 +216,22 @@ class PipelineRunner:
         self._check_cancelled()
         source_path = Path(self.source.path)
 
-        if self.workspace.audio.exists() and self.workspace.audio.stat().st_size > 0:
+        audio_valid = False
+        if self.workspace.audio.exists():
+            try:
+                with wave.open(str(self.workspace.audio)) as audio_file:
+                    duration = audio_file.getnframes() / audio_file.getframerate()
+                    audio_valid = duration > 0 and abs(duration - self.source.duration_s) < 1.0
+                    # WAV headers can advertise all frames even when a crash
+                    # truncated their payload. Verify the last frame exists.
+                    if audio_valid:
+                        audio_file.setpos(audio_file.getnframes() - 1)
+                        audio_valid = len(audio_file.readframes(1)) == (
+                            audio_file.getnchannels() * audio_file.getsampwidth()
+                        )
+            except (OSError, EOFError, wave.Error):
+                pass
+        if audio_valid:
             log.info("Reusing existing audio for job %s.", self.job.id)
         else:
             self._emit(stage, 0.0, "Extracting audio")
@@ -211,10 +240,13 @@ class PipelineRunner:
                 self.workspace.audio,
                 duration_s=self.source.duration_s,
                 on_progress=self._stage_progress(stage),
+                cancelled=self._is_cancelled,
             )
 
         if self.source.has_video and not self.workspace.thumbnails.exists():
-            prepare.generate_thumbnails(source_path, self.workspace.thumbnails)
+            prepare.generate_thumbnails(
+                source_path, self.workspace.thumbnails, cancelled=self._is_cancelled
+            )
 
         self._finish_stage(stage)
         return self.workspace.audio
@@ -265,11 +297,14 @@ class PipelineRunner:
             raw = json.loads(self.workspace.silences.read_text(encoding="utf-8"))
             return [Silence(**item) for item in raw]
 
-        silences = prepare.detect_silences(audio)
-        self.workspace.silences.write_text(
+        self._check_cancelled()
+        silences = prepare.detect_silences(audio, cancelled=self._is_cancelled)
+        temporary = self.workspace.silences.with_suffix(".json.tmp")
+        temporary.write_text(
             json.dumps([{"start": s.start, "end": s.end} for s in silences]),
             encoding="utf-8",
         )
+        temporary.replace(self.workspace.silences)
         return silences
 
     async def _stage_highlights(
@@ -290,15 +325,28 @@ class PipelineRunner:
 
         self._emit(stage, 0.0, f"Finding highlights with {provider.name}")
         try:
-            clips = await highlights.detect(
-                transcript,
-                provider,
-                config,
-                job_id=self.job.id,
-                silences=silences,
-                diagnostics_path=self.workspace.root / "highlights_diagnostics.json",
-                on_progress=self._stage_progress(stage),
+            task = asyncio.create_task(
+                highlights.detect(
+                    transcript,
+                    provider,
+                    config,
+                    job_id=self.job.id,
+                    silences=silences,
+                    diagnostics_path=self.workspace.root / "highlights_diagnostics.json",
+                    on_progress=self._stage_progress(stage),
+                )
             )
+            try:
+                while not task.done():
+                    self._check_cancelled()
+                    await asyncio.wait({task}, timeout=0.2)
+                self._check_cancelled()
+                clips = await task
+            finally:
+                if not task.done():
+                    task.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await task
         finally:
             await provider.release()
 
@@ -319,27 +367,30 @@ class PipelineRunner:
             self._finish_stage(stage)
             return crop_paths
 
-        config = ReframeConfig(
-            aspect_w=9 if self.settings.export.ratio == "9:16" else 1,
-            aspect_h=16 if self.settings.export.ratio == "9:16" else 1,
-        )
-        if self.settings.export.ratio == "16:9":
-            config = ReframeConfig(aspect_w=16, aspect_h=9)
-
         for index, clip in enumerate(clips):
             self._check_cancelled()
             cached = self.workspace.crop_path(clip.id)
-            if cached.exists():
-                crop_paths[clip.id] = CropPath.load(cached)
-            else:
+            edit = store.get_clip_edit(clip.id)
+            ratio = edit.ratio if edit else self.settings.export.ratio
+            aspect = {"9:16": (9, 16), "1:1": (1, 1), "16:9": (16, 9)}[ratio]
+            config = ReframeConfig(aspect_w=aspect[0], aspect_h=aspect[1])
+            path = CropPath.load(cached) if cached.exists() else None
+            if path is None or not path.matches(clip.start_s, clip.end_s, ratio):
                 crop_paths[clip.id] = build_crop_path(
                     source_path,
                     start_s=clip.start_s,
                     end_s=clip.end_s,
                     transcript=transcript,
                     config=config,
+                    cancelled=self._is_cancelled,
                 )
+                self._check_cancelled()
+                crop_paths[clip.id].source_start_s = clip.start_s
+                crop_paths[clip.id].source_end_s = clip.end_s
+                crop_paths[clip.id].ratio = ratio
                 crop_paths[clip.id].save(cached)
+            else:
+                crop_paths[clip.id] = path
 
             self._emit(stage, (index + 1) / len(clips), f"Reframing clip {index + 1}")
 
@@ -364,19 +415,29 @@ class PipelineRunner:
         stage = Stage.EXPORT
         self._check_cancelled()
 
-        style = captions.get_style(self.settings.export.caption_style)
-        ratio = self.settings.export.ratio
         source_path = Path(self.source.path)
         destination_dir = paths.exports_dir() / self.job.id
         destination_dir.mkdir(parents=True, exist_ok=True)
 
         for index, clip in enumerate(clips):
             self._check_cancelled()
-
+            edit = store.get_clip_edit(clip.id)
+            style = captions.get_style(
+                edit.caption_style if edit else self.settings.export.caption_style
+            )
+            ratio = edit.ratio if edit else self.settings.export.ratio
             crop_path = crop_paths.get(clip.id) or self._fallback_crop_path(clip, ratio)
-            words = transcript.slice(clip.start_word, clip.end_word)
-            destination = destination_dir / export.output_filename(
-                clip.title or f"clip-{clip.rank}", ratio
+            words = (
+                [Word(**word) for word in edit.edited_words]
+                if edit is not None and edit.edited_words is not None
+                else transcript.slice(clip.start_word, clip.end_word)
+            )
+            export_id = new_id()
+            destination = (
+                destination_dir
+                / clip.id
+                / export_id
+                / export.output_filename(clip.title or f"clip-{clip.rank}", ratio)
             )
 
             request = export.ExportRequest(
@@ -389,6 +450,19 @@ class PipelineRunner:
                 style=style,
                 ratio=ratio,
             )
+            fingerprint = export.request_fingerprint(request, self.settings.export)
+            reusable = next(
+                (
+                    record
+                    for record in store.list_exports(clip.id)
+                    if export.is_completed_export(Path(record.path), fingerprint)
+                ),
+                None,
+            )
+            if reusable:
+                store.update_clip(clip.id, status="exported")
+                self._emit(stage, (index + 1) / len(clips), f"Reusing export {index + 1}")
+                continue
 
             def clip_progress(fraction: float, i: int = index) -> None:
                 self._emit(stage, (i + fraction) / len(clips), f"Exporting clip {i + 1}")
@@ -403,7 +477,7 @@ class PipelineRunner:
 
             store.create_export(
                 Export(
-                    id=new_id(),
+                    id=export_id,
                     clip_id=clip.id,
                     path=str(destination),
                     ratio=ratio,

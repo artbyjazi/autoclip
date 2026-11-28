@@ -12,9 +12,11 @@ API with a downloaded model bundle.
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
+
+from ..resources import PipelineCancelled
 
 log = logging.getLogger(__name__)
 
@@ -90,6 +92,7 @@ def sample_faces(
     end_s: float | None = None,
     sample_fps: float = DEFAULT_SAMPLE_FPS,
     max_faces: int = MAX_FACES,
+    cancelled: Callable[[], bool] | None = None,
 ) -> list[FaceObservation]:
     """Sample the video and return every face observed, in clip-relative time.
 
@@ -124,6 +127,8 @@ def sample_faces(
 
     with FaceLandmarker.create_from_options(options) as landmarker:
         for timestamp, frame, width, height in _iter_frames(cv2, video, start_s, end_s, sample_fps):
+            if cancelled and cancelled():
+                raise PipelineCancelled("Face tracking cancelled.")
             image = mp.Image(image_format=mp.ImageFormat.SRGB, data=frame)
             # VIDEO mode demands monotonically increasing integer milliseconds.
             result = landmarker.detect_for_video(image, int(timestamp * 1000))

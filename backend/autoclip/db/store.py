@@ -294,6 +294,7 @@ def update_clip(
     title: str | None = None,
     status: ClipStatus | None = None,
     user_trimmed: bool | None = None,
+    edited_words: list[dict] | None | _Unset = UNSET,
 ) -> None:
     fields: dict[str, Any] = {}
     for name, value in (
@@ -318,6 +319,11 @@ def update_clip(
             f"UPDATE clips SET {assignments} WHERE id = ?",
             (*fields.values(), clip_id),
         )
+        if not isinstance(edited_words, _Unset):
+            conn.execute(
+                "UPDATE clip_edits SET edited_words_json = ?, updated_at = ? WHERE clip_id = ?",
+                (json.dumps(edited_words) if edited_words is not None else None, utcnow(), clip_id),
+            )
 
 
 # --------------------------------------------------------------------------

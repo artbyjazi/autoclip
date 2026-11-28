@@ -13,6 +13,7 @@ from pathlib import Path
 
 from ..config import WhisperSettings
 from ..system import GPUInfo, report
+from .resources import PipelineCancelled
 from .transcript import Segment, Transcript, Word
 
 log = logging.getLogger(__name__)
@@ -148,7 +149,7 @@ def transcribe(
 
         for segment in segments_iter:
             if cancelled is not None and cancelled():
-                raise TranscriptionError("Transcription cancelled.")
+                raise PipelineCancelled("Transcription cancelled.")
 
             first_word = len(transcript.words)
             for word in getattr(segment, "words", None) or []:
@@ -174,7 +175,7 @@ def transcribe(
 
             if on_progress and total:
                 on_progress(min(1.0, float(segment.end) / total))
-    except TranscriptionError:
+    except (TranscriptionError, PipelineCancelled):
         raise
     except Exception as exc:
         # CTranslate2 loads CUDA libraries lazily.  Missing cuBLAS/cuDNN errors

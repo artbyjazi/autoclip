@@ -13,7 +13,6 @@ they left off.
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
 from dataclasses import dataclass
 
@@ -60,9 +59,11 @@ class JobQueue:
         self._stopping = True
         self.notify()
         if self._task is not None:
-            self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._task
+            # Cancelling to_thread's awaiter leaves its worker running. Ask the
+            # pipeline to stop cooperatively and join it before shutdown.
+            if self._running_job_id:
+                self._cancel_requested.add(self._running_job_id)
+            await self._task
             self._task = None
         self._wakeup = None
 
@@ -89,10 +90,11 @@ class JobQueue:
         if job is None or job.status in ("done", "failed", "cancelled"):
             return False
 
-        self._cancel_requested.add(job_id)
-        if job.status == "queued":
+        if job.status == "queued" and job_id != self._running_job_id:
             store.update_job(job_id, status="cancelled")
             broker.publish(Event(type="cancelled", job_id=job_id))
+        else:
+            self._cancel_requested.add(job_id)
         return True
 
     def is_cancelled(self, job_id: str) -> bool:
@@ -111,16 +113,25 @@ class JobQueue:
         assert wakeup is not None
 
         while not self._stopping:
+            wakeup.clear()
             job = await asyncio.to_thread(store.next_queued_job)
             if job is None:
-                wakeup.clear()
                 await wakeup.wait()
+                continue
+
+            if self._stopping:
+                break
+            current = await asyncio.to_thread(store.get_job, job.id)
+            if current is None or current.status != "queued":
                 continue
 
             await self._run_one(job)
 
     async def _run_one(self, job: Job) -> None:
         source = await asyncio.to_thread(store.get_source, job.source_id)
+        current = store.get_job(job.id)
+        if self._stopping or current is None or current.status != "queued":
+            return
         if source is None:
             store.update_job(job.id, status="failed", error="Source not found.")
             broker.publish(Event(type="failed", job_id=job.id, data={"error": "Source not found."}))
@@ -142,8 +153,12 @@ class JobQueue:
             )
             clips = await asyncio.to_thread(_run_blocking, runner)
         except JobCancelled:
-            broker.publish(Event(type="cancelled", job_id=job.id))
-            log.info("Job %s cancelled.", job.id)
+            if self._stopping:
+                store.update_job(job.id, status="queued", error=None, finished_at=None)
+                log.info("Job %s stopped safely; queued to resume on startup.", job.id)
+            else:
+                broker.publish(Event(type="cancelled", job_id=job.id))
+                log.info("Job %s cancelled.", job.id)
         except Exception as exc:
             # Also covers invalid persisted settings before runner.run starts.
             store.update_job(job.id, status="failed", error=str(exc))

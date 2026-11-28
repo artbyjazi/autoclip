@@ -378,6 +378,13 @@ class TestResume:
 
         workspace = pipeline_result["workspace"]
         transcript_mtime = workspace.transcript.stat().st_mtime
+        exports_before = {
+            clip.id: [
+                (row.id, row.path, Path(row.path).stat().st_mtime_ns)
+                for row in store.list_exports(clip.id)
+            ]
+            for clip in pipeline_result["clips"]
+        }
 
         # Re-running the *same* job is exactly what the retry endpoint does; a
         # new job id would get a fresh workspace and prove nothing.
@@ -398,3 +405,11 @@ class TestResume:
 
         assert workspace.transcript.stat().st_mtime == transcript_mtime
         assert provider.calls == 0, "Highlight detection re-ran despite existing clips."
+        exports_after = {
+            clip.id: [
+                (row.id, row.path, Path(row.path).stat().st_mtime_ns)
+                for row in store.list_exports(clip.id)
+            ]
+            for clip in pipeline_result["clips"]
+        }
+        assert exports_after == exports_before, "Resume rerendered or duplicated completed exports."

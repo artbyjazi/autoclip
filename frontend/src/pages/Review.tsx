@@ -50,18 +50,28 @@ export function Review() {
 
   useEffect(() => {
     if (!selected) return
+    let cancelled = false
     setWordsDirty(false)
+    setWords([])
     api
       .getClipWords(selected.id)
-      .then(setWords)
-      .catch(() => setWords([]))
+      .then((loaded) => { if (!cancelled) setWords(loaded) })
+      .catch(() => { if (!cancelled) setWords([]) })
+    return () => { cancelled = true }
+  }, [selected?.id, selected?.start_s, selected?.end_s])
+
+  useEffect(() => {
+    if (!selected) return
+    let cancelled = false
+    setCropPath(null)
     // 404 is expected for audio-only sources and jobs that never reframed; the
     // player falls back to a centre crop, matching what the renderer does.
     api
       .getCropPath(selected.id)
-      .then(setCropPath)
-      .catch(() => setCropPath(null))
-  }, [selected?.id])
+      .then((loaded) => { if (!cancelled) setCropPath(loaded) })
+      .catch(() => { if (!cancelled) setCropPath(null) })
+    return () => { cancelled = true }
+  }, [selected?.id, selected?.start_s, selected?.end_s, selected?.ratio])
 
   const patchClip = useCallback((updated: Clip) => {
     setClips((current) => current.map((clip) => (clip.id === updated.id ? updated : clip)))
@@ -79,7 +89,6 @@ export function Review() {
     if (!selected) return
     try {
       patchClip(await api.patchClip(selected.id, { start_s: start, end_s: end }))
-      setWords(await api.getClipWords(selected.id))
     } catch (err) {
       setError(err as Error)
     }

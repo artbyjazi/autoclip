@@ -46,9 +46,11 @@ def extract_audio(
     *,
     duration_s: float | None = None,
     on_progress: Callable[[float], None] | None = None,
+    cancelled: Callable[[], bool] | None = None,
 ) -> Path:
     """Extract mono 16 kHz PCM WAV from any input."""
     destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_name(destination.stem + ".partial.wav")
     ffmpeg.run(
         [
             "-i",
@@ -60,11 +62,13 @@ def extract_audio(
             str(AUDIO_SAMPLE_RATE),
             "-c:a",
             "pcm_s16le",
-            str(destination),
+            str(temporary),
         ],
         total_duration_s=duration_s,
         on_progress=on_progress,
+        cancelled=cancelled,
     )
+    temporary.replace(destination)
     return destination
 
 
@@ -74,6 +78,7 @@ def generate_thumbnails(
     *,
     interval_s: int = THUMBNAIL_INTERVAL_S,
     width: int = THUMBNAIL_WIDTH,
+    cancelled: Callable[[], bool] | None = None,
 ) -> list[Path]:
     """Write one thumbnail every ``interval_s`` seconds for UI scrubbing.
 
@@ -93,7 +98,8 @@ def generate_thumbnails(
                 "-q:v",
                 "5",
                 str(pattern),
-            ]
+            ],
+            cancelled=cancelled,
         )
     except ffmpeg.FFmpegError:
         # Audio-only input has no video stream to sample.
@@ -112,6 +118,7 @@ def detect_silences(
     *,
     noise_db: float = -32.0,
     min_duration_s: float = 0.20,
+    cancelled: Callable[[], bool] | None = None,
 ) -> list[Silence]:
     """Find silent spans using ffmpeg's ``silencedetect``.
 
@@ -134,16 +141,36 @@ def detect_silences(
         "null",
         "-",
     ]
-    proc = subprocess.run(
-        command, capture_output=True, text=True, check=False, encoding="utf-8", errors="replace"
-    )
+    from .resources import PipelineCancelled
+
+    with subprocess.Popen(
+        command,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    ) as proc:
+        try:
+            while True:
+                if cancelled and cancelled():
+                    raise PipelineCancelled("Silence detection cancelled.")
+                try:
+                    _, stderr = proc.communicate(timeout=0.2)
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+        except BaseException:
+            proc.kill()
+            proc.communicate()
+            raise
     if proc.returncode != 0:
         log.warning("silencedetect failed; boundary refinement will fall back to fixed padding.")
         return []
 
     silences: list[Silence] = []
     pending_start: float | None = None
-    for line in (proc.stderr or "").splitlines():
+    for line in (stderr or "").splitlines():
         if match := _SILENCE_START.search(line):
             pending_start = float(match.group(1))
         elif match := _SILENCE_END.search(line):

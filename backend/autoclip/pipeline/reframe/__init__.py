@@ -18,10 +18,12 @@ frame that is always correct and always moving.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from .. import ffmpeg
+from ..resources import PipelineCancelled
 from ..transcript import Transcript
 from .croppath import (
     CropKeyframe,
@@ -82,6 +84,7 @@ def build_crop_path(
     end_s: float,
     transcript: Transcript | None = None,
     config: ReframeConfig | None = None,
+    cancelled: Callable[[], bool] | None = None,
 ) -> CropPath:
     """Compute the crop path for one clip.
 
@@ -108,7 +111,11 @@ def build_crop_path(
 
     try:
         observations = sample_faces(
-            video, start_s=start_s, end_s=end_s, sample_fps=config.sample_fps
+            video,
+            start_s=start_s,
+            end_s=end_s,
+            sample_fps=config.sample_fps,
+            cancelled=cancelled,
         )
     except FaceDetectionUnavailable as exc:
         log.warning("Face detection unavailable (%s); using a centre crop.", exc)
@@ -134,12 +141,16 @@ def build_crop_path(
 
     tracks = build_tracks(observations)
     shots = detect_shots(video, start_s=start_s, end_s=end_s)
+    if cancelled and cancelled():
+        raise PipelineCancelled("Reframing cancelled.")
 
     turns = _clip_relative_turns(transcript, start_s, end_s)
     speaker_map = map_tracks_to_speakers(tracks, turns) if turns else {}
 
     segments: list[CropSegment] = []
     for shot in shots:
+        if cancelled and cancelled():
+            raise PipelineCancelled("Reframing cancelled.")
         segments.extend(
             _segments_for_shot(
                 shot,

@@ -253,6 +253,79 @@ class TestJobs:
 
 
 class TestClips:
+    def test_reexports_have_distinct_paths_and_preserve_old_files(
+        self, client, job_with_clips, monkeypatch
+    ):
+        from pathlib import Path
+
+        from autoclip.api import clips as module
+        from autoclip.pipeline.reframe.croppath import centre_crop
+        from autoclip.pipeline.runner import JobWorkspace
+        from autoclip.pipeline.transcript import Transcript, Word
+
+        clip = store.list_clips(job_with_clips.id)[0]
+        Transcript(words=[Word("Hello", 60, 61)] * 200).save(JobWorkspace(clip.job_id).transcript)
+        monkeypatch.setattr(module, "_crop_path_for", lambda *args: centre_crop(1920, 1080, 40))
+
+        def render(request, **kwargs):
+            request.destination.parent.mkdir(parents=True, exist_ok=True)
+            request.destination.write_bytes(request.style.key.encode())
+
+        monkeypatch.setattr(module.export_module, "export_clip", render)
+        first = client.post(f"/api/clips/{clip.id}/export", json={"style": "bold_pop"})
+        second = client.post(f"/api/clips/{clip.id}/export", json={"style": "clean_lower"})
+        assert first.status_code == second.status_code == 201
+        records = [store.get_export(response.json()["id"]) for response in (first, second)]
+        assert records[0].path != records[1].path
+        assert Path(records[0].path).read_bytes() == b"bold_pop"
+        assert Path(records[1].path).read_bytes() == b"clean_lower"
+
+    def test_trim_preserves_caption_edits_and_reconciles_the_range(
+        self, client, job_with_clips, monkeypatch
+    ):
+        from autoclip.api import clips as module
+        from autoclip.db.models import ClipEdit
+        from autoclip.pipeline.reframe.croppath import centre_crop
+        from autoclip.pipeline.runner import JobWorkspace
+        from autoclip.pipeline.transcript import Transcript, Word
+
+        clip = store.list_clips(job_with_clips.id)[0]
+        words = [Word(text=f"word{i}", start=i, end=i + 0.8) for i in range(600)]
+        Transcript(words=words).save(JobWorkspace(clip.job_id).transcript)
+        store.update_clip(clip.id, start_word=60, end_word=99)
+        store.upsert_clip_edit(
+            ClipEdit(
+                clip_id=clip.id,
+                edited_words=[{"text": "Corrected", "start": 65, "end": 65.8}],
+                caption_style="karaoke_fill",
+            )
+        )
+        stale = centre_crop(1920, 1080, 40)
+        stale.source_start_s, stale.source_end_s, stale.ratio = 60, 100, "9:16"
+        stale.save(JobWorkspace(clip.job_id).crop_path(clip.id))
+        calls = []
+
+        def reframe(*args, **kwargs):
+            calls.append(kwargs)
+            return centre_crop(1920, 1080, kwargs["end_s"] - kwargs["start_s"])
+
+        monkeypatch.setattr(module, "build_crop_path", reframe)
+        response = client.patch(f"/api/clips/{clip.id}", json={"start_s": 64, "end_s": 105})
+        assert response.status_code == 200
+        edited = client.get(f"/api/clips/{clip.id}/words").json()
+        assert edited[0]["text"] == "Corrected"
+        assert [word["text"] for word in edited[1:]] == [f"word{i}" for i in range(100, 105)]
+        assert response.json()["caption_style"] == "karaoke_fill"
+        crop = client.get(f"/api/clips/{clip.id}/crop-path").json()
+        assert crop["source_start_s"] == 64
+        assert crop["source_end_s"] == 105
+        assert len(calls) == 1
+
+    def test_trim_outside_source_is_rejected(self, client, job_with_clips):
+        clip = store.list_clips(job_with_clips.id)[0]
+        response = client.patch(f"/api/clips/{clip.id}", json={"end_s": 601})
+        assert response.status_code == 400
+
     @pytest.fixture
     def job_with_clips(self, source: Source) -> Job:
         job = store.create_job(Job(id=new_id(), source_id=source.id, status="done"))
