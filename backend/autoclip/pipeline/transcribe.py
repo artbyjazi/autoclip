@@ -53,7 +53,7 @@ def resolve_compute(settings: WhisperSettings, gpu: GPUInfo | None = None) -> tu
 
 
 def _model_load_error(exc: Exception, device: str, compute_type: str) -> TranscriptionError:
-    """Turn a Whisper model-load failure into something actionable.
+    """Turn a Whisper initialisation or inference failure into something actionable.
 
     The two causes look identical from the outside and need opposite fixes, so
     they're distinguished rather than lumped under one guess.
@@ -112,6 +112,10 @@ def transcribe(
         ) from exc
 
     device, compute_type = resolve_compute(settings)
+    gpu = report().gpu
+    if device == "cpu" and gpu.name and not gpu.ctranslate2_cuda:
+        reason = gpu.cuda_error or "the CTranslate2 CUDA runtime is unavailable"
+        log.warning("CUDA transcription is unavailable (%s); using CPU inference.", reason)
     log.info(
         "Transcribing with model=%s device=%s compute_type=%s",
         settings.model,
@@ -124,49 +128,59 @@ def transcribe(
     except Exception as exc:
         raise _model_load_error(exc, device, compute_type) from exc
 
-    segments_iter, info = model.transcribe(
-        str(audio),
-        language=settings.language or None,
-        word_timestamps=True,
-        vad_filter=True,
-        # Trims long silences before decoding, which both speeds things up and
-        # stops Whisper hallucinating text into empty audio.
-        vad_parameters={"min_silence_duration_ms": 500},
-    )
-
-    total = duration_s or getattr(info, "duration", 0.0) or 0.0
-    transcript = Transcript(
-        language=getattr(info, "language", "") or settings.language,
-        model=settings.model,
-        source="whisper",
-    )
-
-    for segment in segments_iter:
-        if cancelled is not None and cancelled():
-            raise TranscriptionError("Transcription cancelled.")
-
-        first_word = len(transcript.words)
-        for word in getattr(segment, "words", None) or []:
-            text = (word.word or "").strip()
-            if not text:
-                continue
-            transcript.words.append(Word(text=text, start=float(word.start), end=float(word.end)))
-
-        # A segment with no word timings still carries text worth keeping for
-        # display, but it can't contribute to word-indexed clip boundaries.
-        last_word = max(first_word, len(transcript.words) - 1)
-        transcript.segments.append(
-            Segment(
-                text=(segment.text or "").strip(),
-                start=float(segment.start),
-                end=float(segment.end),
-                first_word=first_word,
-                last_word=last_word,
-            )
+    try:
+        segments_iter, info = model.transcribe(
+            str(audio),
+            language=settings.language or None,
+            word_timestamps=True,
+            vad_filter=True,
+            # Trims long silences before decoding, which both speeds things up and
+            # stops Whisper hallucinating text into empty audio.
+            vad_parameters={"min_silence_duration_ms": 500},
         )
 
-        if on_progress and total:
-            on_progress(min(1.0, float(segment.end) / total))
+        total = duration_s or getattr(info, "duration", 0.0) or 0.0
+        transcript = Transcript(
+            language=getattr(info, "language", "") or settings.language,
+            model=settings.model,
+            source="whisper",
+        )
+
+        for segment in segments_iter:
+            if cancelled is not None and cancelled():
+                raise TranscriptionError("Transcription cancelled.")
+
+            first_word = len(transcript.words)
+            for word in getattr(segment, "words", None) or []:
+                text = (word.word or "").strip()
+                if not text:
+                    continue
+                transcript.words.append(
+                    Word(text=text, start=float(word.start), end=float(word.end))
+                )
+
+            # A segment with no word timings still carries text worth keeping for
+            # display, but it can't contribute to word-indexed clip boundaries.
+            last_word = max(first_word, len(transcript.words) - 1)
+            transcript.segments.append(
+                Segment(
+                    text=(segment.text or "").strip(),
+                    start=float(segment.start),
+                    end=float(segment.end),
+                    first_word=first_word,
+                    last_word=last_word,
+                )
+            )
+
+            if on_progress and total:
+                on_progress(min(1.0, float(segment.end) / total))
+    except TranscriptionError:
+        raise
+    except Exception as exc:
+        # CTranslate2 loads CUDA libraries lazily.  Missing cuBLAS/cuDNN errors
+        # therefore surface while consuming the segment generator, not while
+        # constructing the model.
+        raise _model_load_error(exc, device, compute_type) from exc
 
     if not transcript.words:
         raise TranscriptionError(

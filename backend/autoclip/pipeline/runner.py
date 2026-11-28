@@ -285,14 +285,17 @@ class PipelineRunner:
         config = detection_config(self.settings)
 
         self._emit(stage, 0.0, f"Finding highlights with {provider.name}")
-        clips = await highlights.detect(
-            transcript,
-            provider,
-            config,
-            job_id=self.job.id,
-            silences=silences,
-            on_progress=self._stage_progress(stage),
-        )
+        try:
+            clips = await highlights.detect(
+                transcript,
+                provider,
+                config,
+                job_id=self.job.id,
+                silences=silences,
+                on_progress=self._stage_progress(stage),
+            )
+        finally:
+            await provider.release()
 
         store.replace_clips(self.job.id, clips)
         self._finish_stage(stage)

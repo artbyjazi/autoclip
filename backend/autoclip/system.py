@@ -114,6 +114,8 @@ class GPUInfo:
     #: actually predicts whether faster-whisper will run on GPU. nvidia-smi
     #: seeing a card is not sufficient (missing cuDNN is the usual culprit).
     ctranslate2_cuda: bool = False
+    #: Why CUDA inference is unavailable when NVIDIA hardware was detected.
+    cuda_error: str = ""
 
     #: Compute types CTranslate2 reports for this device. Populated by the
     #: probe; empty only when CTranslate2 could not be queried.
@@ -287,18 +289,22 @@ def probe_gpu() -> GPUInfo:
     # runtime and cuDNN also have to be loadable. This is the check that counts.
     # Registering the pip-installed library directories first is what makes them
     # findable; without it the probe passes and inference later fails.
-    from .cuda import ensure_cuda_libraries
+    from .cuda import ensure_cuda_libraries, probe_cuda_libraries
 
     ensure_cuda_libraries()
 
     try:
         import ctranslate2
 
-        if ctranslate2.get_cuda_device_count() > 0:
+        device_count = ctranslate2.get_cuda_device_count()
+        runtime_works, runtime_error = probe_cuda_libraries()
+        if device_count > 0 and runtime_works:
             info.ctranslate2_cuda = True
             info.accel = "cuda"
-    except Exception:
-        pass
+        elif device_count > 0:
+            info.cuda_error = runtime_error
+    except Exception as exc:
+        info.cuda_error = str(exc)
 
     info.supported_compute_types = query_compute_types(info.device)
     return info

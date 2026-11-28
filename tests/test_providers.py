@@ -217,3 +217,39 @@ class TestRegistry:
         provider = OpenAIProvider("llama-3.1", base_url="https://openrouter.ai/api/v1")
 
         assert provider.base_url == "https://openrouter.ai/api/v1"
+
+    async def test_ollama_release_unloads_the_selected_model(self, monkeypatch) -> None:
+        from autoclip.providers import OllamaProvider
+        from autoclip.providers import ollama_provider as module
+
+        requests: list[tuple[str, dict]] = []
+
+        class Response:
+            def raise_for_status(self) -> None:
+                pass
+
+        class Client:
+            def __init__(self, **_kwargs) -> None:
+                pass
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *_args) -> None:
+                pass
+
+            async def post(self, url: str, *, json: dict):
+                requests.append((url, json))
+                return Response()
+
+        monkeypatch.setattr(module.httpx, "AsyncClient", Client)
+        provider = OllamaProvider("qwen3:4b-instruct")
+
+        await provider.release()
+
+        assert requests == [
+            (
+                "http://localhost:11434/api/generate",
+                {"model": "qwen3:4b-instruct", "keep_alive": 0},
+            )
+        ]

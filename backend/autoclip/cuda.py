@@ -34,6 +34,16 @@ _COMPONENTS = ("cuda_runtime", "cublas", "cudnn", "cuda_nvrtc")
 _WINDOWS_SUBDIR = "bin"
 _POSIX_SUBDIR = "lib"
 
+# ``os.add_dll_directory`` removes the directory again when its returned
+# handle is closed.  Keeping the handles for the process lifetime is therefore
+# required; merely calling the function is not enough on Windows.
+_DLL_DIRECTORY_HANDLES: list[object] = []
+
+# faster-whisper/CTranslate2 needs both libraries at first inference.  CUDA
+# device enumeration alone does not load either one, so it can report a GPU
+# even though every transcription will fail a few seconds later.
+_WINDOWS_REQUIRED_LIBRARIES = ("cublas64_12.dll", "cudnn_ops64_9.dll")
+
 
 def _nvidia_root() -> Path | None:
     """Locate the ``nvidia`` package directory inside site-packages."""
@@ -91,7 +101,8 @@ def ensure_cuda_libraries() -> list[Path]:
     for directory in directories:
         try:
             if sys.platform == "win32":
-                os.add_dll_directory(str(directory))
+                handle = os.add_dll_directory(str(directory))
+                _DLL_DIRECTORY_HANDLES.append(handle)
             else:
                 _preload_shared_objects(directory)
             registered.append(directory)
@@ -110,6 +121,27 @@ def ensure_cuda_libraries() -> list[Path]:
         log.debug("Registered %d NVIDIA library director(ies).", len(registered))
 
     return registered
+
+
+def probe_cuda_libraries() -> tuple[bool, str]:
+    """Check that the CUDA libraries needed by CTranslate2 are loadable.
+
+    On Windows, ``get_cuda_device_count`` does not exercise cuBLAS or cuDNN;
+    both are loaded lazily during the first encoder pass.  Loading the DLLs is
+    a cheap functional probe that makes ``doctor`` predict transcription rather
+    than just device enumeration.  Other platforms retain the existing probe
+    until an equally lightweight, reliable check is available there.
+    """
+    if sys.platform != "win32":
+        return True, ""
+
+    ensure_cuda_libraries()
+    for library in _WINDOWS_REQUIRED_LIBRARIES:
+        try:
+            ctypes.WinDLL(library)
+        except OSError as exc:
+            return False, f"{library} is not loadable ({exc})"
+    return True, ""
 
 
 def _preload_shared_objects(directory: Path) -> None:
