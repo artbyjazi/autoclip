@@ -165,7 +165,11 @@ def doctor() -> None:
         accel_table.add_row("Driver", OK, gpu.driver_version)
 
     if gpu.name and not gpu.ctranslate2_cuda:
-        accel_table.add_row("CUDA for Whisper", FAIL, "CTranslate2 cannot see the GPU")
+        accel_table.add_row(
+            "CUDA for Whisper",
+            FAIL,
+            gpu.cuda_error or "CTranslate2 cannot see the GPU",
+        )
         remediation.append(
             "An NVIDIA GPU is present but CTranslate2 can't use it — usually missing cuDNN. "
             "Install the CUDA runtime libraries with "

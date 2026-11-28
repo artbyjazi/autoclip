@@ -75,7 +75,11 @@ diarization = [
 # now installs nothing, which is correct: there is no CUDA there, and Apple
 # Silicon takes the CPU path anyway.
 gpu = [
-  "nvidia-cublas-cu12>=12.4; platform_system != 'Darwin'",
+  # 12.9.3.13 was published without a Windows wheel.  Excluding that one
+  # release keeps `uv sync --extra gpu` installable on Windows while allowing
+  # newer fixed releases to be selected automatically.
+  "nvidia-cublas-cu12>=12.4,!=12.9.3.13; platform_system == 'Windows'",
+  "nvidia-cublas-cu12>=12.4; platform_system == 'Linux'",
   "nvidia-cudnn-cu12>=9.1; platform_system != 'Darwin'",
 ]
 dev = [

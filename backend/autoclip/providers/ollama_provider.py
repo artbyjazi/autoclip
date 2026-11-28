@@ -119,6 +119,28 @@ class OllamaProvider(LLMProvider):
             name=self.name, available=True, detail=f"{len(models)} model(s)", models=sorted(models)
         )
 
+    async def release(self) -> None:
+        """Unload this model so the next job's Whisper stage gets the GPU.
+
+        Ollama otherwise retains a model for five minutes. On a 4 GB GPU that
+        allocation can overlap the next queued job even though AutoClip itself
+        processes only one job at a time.
+        """
+        if not self.model:
+            return
+
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(10.0)) as client:
+                response = await client.post(
+                    f"{self.url}/api/generate",
+                    json={"model": self.model, "keep_alive": 0},
+                )
+                response.raise_for_status()
+        except Exception as exc:
+            # Resource cleanup must never replace the useful highlight result
+            # (or its original error) with an unload failure.
+            log.warning("Could not unload Ollama model %s: %s", self.model, exc)
+
 
 def _translate_status(exc: httpx.HTTPStatusError, provider: str, model: str) -> ProviderError:
     if exc.response.status_code == 404:

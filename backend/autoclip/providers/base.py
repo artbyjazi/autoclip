@@ -154,6 +154,14 @@ class LLMProvider(ABC):
     async def health_check(self) -> ProviderStatus:
         """Report whether this provider is usable right now."""
 
+    async def release(self) -> None:
+        """Release provider resources after a pipeline stage.
+
+        Hosted providers have nothing to release. Local providers can override
+        this hook to free memory that would otherwise outlive the request.
+        """
+        return None
+
     # -- shared behaviour --------------------------------------------------
 
     async def detect_highlights(
