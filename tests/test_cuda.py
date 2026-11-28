@@ -42,9 +42,7 @@ def test_deferred_cuda_error_is_translated(monkeypatch, tmp_path: Path) -> None:
 
             return segments(), SimpleNamespace(duration=1.0, language="en")
 
-    fake_gpu = SimpleNamespace(
-        name="NVIDIA GPU", ctranslate2_cuda=True, cuda_error=""
-    )
+    fake_gpu = SimpleNamespace(name="NVIDIA GPU", ctranslate2_cuda=True, cuda_error="")
     monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FakeModel))
     monkeypatch.setattr(module, "resolve_compute", lambda _settings: ("cuda", "float16"))
     monkeypatch.setattr(module, "report", lambda: SimpleNamespace(gpu=fake_gpu))
