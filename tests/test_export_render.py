@@ -301,6 +301,14 @@ class TestMultiSegmentRender:
 
 
 class TestEncoding:
+    def test_software_encoder_has_a_bitrate_ceiling(self) -> None:
+        settings = ExportSettings(prefer_hardware_encoder=False)
+
+        args = export.encoder_args(settings)
+
+        assert args[args.index("-maxrate") + 1] == "8M"
+        assert args[args.index("-bufsize") + 1] == "16M"
+
     def test_software_encoder_path(self, source_video, words, tmp_path) -> None:
         settings = ExportSettings(prefer_hardware_encoder=False)
         destination = tmp_path / "x264.mp4"

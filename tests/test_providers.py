@@ -195,6 +195,28 @@ class TestDetectionLoop:
 
 
 class TestRegistry:
+    @pytest.mark.parametrize("model", ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-4o"])
+    async def test_openai_sampling_compatibility(self, model, monkeypatch) -> None:
+        from types import SimpleNamespace
+
+        from autoclip.providers import OpenAIProvider
+
+        requests = []
+
+        async def create(**kwargs):
+            requests.append(kwargs)
+            return SimpleNamespace(
+                choices=[SimpleNamespace(message=SimpleNamespace(content='{"clips":[]}'))]
+            )
+
+        provider = OpenAIProvider(model, api_key="test")
+        client = SimpleNamespace(
+            chat=SimpleNamespace(completions=SimpleNamespace(create=create))
+        )
+        monkeypatch.setattr(provider, "_client", lambda: client)
+        await provider._complete("system", "user", DetectionConfig())
+        assert ("temperature" in requests[0]) == (model == "gpt-4o")
+
     def test_all_four_providers_are_registered(self) -> None:
         from autoclip.providers import PROVIDERS
 

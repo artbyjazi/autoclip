@@ -186,6 +186,10 @@ def encoder_args(settings: ExportSettings) -> list[str]:
     rather than ``-crf``, and the two scales are close enough that reusing the
     configured value keeps output consistent between machines.
     """
+    target = f"{settings.video_bitrate_mbps:g}M"
+    ceiling = f"{settings.video_max_bitrate_mbps:g}M"
+    buffer_size = f"{settings.video_max_bitrate_mbps * 2:g}M"
+
     if settings.prefer_hardware_encoder and report().ffmpeg.nvenc_works:
         return [
             "-c:v",
@@ -197,7 +201,11 @@ def encoder_args(settings: ExportSettings) -> list[str]:
             "-cq",
             str(settings.crf),
             "-b:v",
-            "0",
+            target,
+            "-maxrate",
+            ceiling,
+            "-bufsize",
+            buffer_size,
             "-profile:v",
             "high",
         ]
@@ -208,6 +216,10 @@ def encoder_args(settings: ExportSettings) -> list[str]:
         "medium",
         "-crf",
         str(settings.crf),
+        "-maxrate",
+        ceiling,
+        "-bufsize",
+        buffer_size,
         "-profile:v",
         "high",
     ]
@@ -282,6 +294,8 @@ def export_clip(
         "0:a?",
         "-af",
         build_audio_filtergraph(settings),
+        "-r",
+        f"{settings.output_fps:g}",
         *encoder_args(settings),
         "-pix_fmt",
         "yuv420p",

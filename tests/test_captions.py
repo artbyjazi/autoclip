@@ -178,11 +178,59 @@ class TestAssGeneration:
 
     def test_clean_lower_emits_one_event_per_group(self, words: list[Word]) -> None:
         style = captions.get_style("clean_lower")
-        groups = captions.group_words(words, max_words=style.max_words)
+        groups = captions.group_words(
+            captions.clean_display_words(words),
+            max_words=style.max_words,
+            max_width_px=1080 * style.max_line_width_ratio,
+            font_size_px=1920 * style.size_ratio * max(1.0, style.scale_percent / 100),
+            all_caps=style.all_caps,
+        )
 
         subs = captions.build_ass(words, style, width=1080, height=1920)
 
         assert len(subs.events) == len(groups)
+
+    def test_bold_pop_active_word_scale_is_stable(self) -> None:
+        assert captions.get_style("bold_pop").scale_percent == 112
+
+
+class TestDisplayCleanup:
+    @pytest.fixture
+    def words(self) -> list[Word]:
+        return evenly_spaced(["the", "quick", "brown", "fox", "jumps", "over."])
+
+    def test_glossary_and_duplicate_cleanup_preserve_timings(self) -> None:
+        words = evenly_spaced(["the", "epic", "of", "galaxy", "were", "that", "formed", "JWST"])
+
+        cleaned = captions.clean_display_words(words)
+
+        assert [word.text for word in cleaned] == [
+            "The",
+            "epoch",
+            "of",
+            "galaxy",
+            "were",
+            "formed",
+            "JWST",
+        ]
+        assert cleaned[-1].start == words[-1].start
+
+    def test_big_bang_run_on_becomes_two_caption_groups(self) -> None:
+        words = evenly_spaced(["after", "the", "Big", "Bang", "part", "of", "space"])
+
+        cleaned = captions.clean_display_words(words)
+        groups = captions.group_words(cleaned, max_words=10)
+
+        assert [group.text for group in groups] == ["After the Big Bang.", "Part of space"]
+
+    def test_rendered_width_breaks_long_phrases_before_word_limit(self) -> None:
+        words = evenly_spaced(["extraordinarily", "distant", "galaxies"])
+
+        groups = captions.group_words(
+            words, max_words=4, max_width_px=500, font_size_px=100, all_caps=True
+        )
+
+        assert len(groups) > 1
 
     def test_boxed_uses_an_opaque_border_style(self, words: list[Word]) -> None:
         subs = captions.build_ass(words, captions.get_style("boxed"), width=1080, height=1920)

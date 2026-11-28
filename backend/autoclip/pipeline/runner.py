@@ -115,7 +115,11 @@ class PipelineRunner:
     ) -> None:
         self.job = job
         self.source = source
-        self.settings = settings or load_settings()
+        # Explicit settings serve CLI/tests; persisted snapshots make queued
+        # jobs and retries independent of subsequent global settings edits.
+        self.settings = settings or (
+            Settings.model_validate(job.settings) if job.settings else load_settings()
+        )
         self.on_progress = on_progress
         self._is_cancelled = is_cancelled or (lambda: False)
         self.workspace = JobWorkspace(job.id)
@@ -292,6 +296,7 @@ class PipelineRunner:
                 config,
                 job_id=self.job.id,
                 silences=silences,
+                diagnostics_path=self.workspace.root / "highlights_diagnostics.json",
                 on_progress=self._stage_progress(stage),
             )
         finally:

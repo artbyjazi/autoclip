@@ -100,6 +100,7 @@ export function Settings() {
         <div className="mt-6 grid gap-5 sm:grid-cols-2">
           <Field
             label="Model"
+            list="provider-models"
             value={settings.providers[settings.active_provider]?.model ?? ''}
             placeholder="model name"
             onCommit={(value) =>
@@ -113,6 +114,10 @@ export function Settings() {
               })
             }
           />
+          <datalist id="provider-models">
+            {(providers.find((provider) => provider.name === settings.active_provider)?.models ?? [])
+              .map((model) => <option key={model} value={model} />)}
+          </datalist>
           <Field
             label="Base URL"
             hint="Point at OpenRouter, Groq, DeepSeek, or a local server."
@@ -222,7 +227,7 @@ export function Settings() {
       </Section>
 
       <Section title="Export">
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           <Select
             label="Default ratio"
             value={settings.export.ratio}
@@ -233,6 +238,25 @@ export function Settings() {
             label="Loudness target (LUFS)"
             value={settings.export.loudness_lufs}
             onCommit={(value) => patch({ export: { ...settings.export, loudness_lufs: value } })}
+          />
+          <NumberField
+            label="Output frame rate"
+            value={settings.export.output_fps}
+            onCommit={(value) => patch({ export: { ...settings.export, output_fps: value } })}
+          />
+          <NumberField
+            label="Video target (Mbps)"
+            value={settings.export.video_bitrate_mbps}
+            onCommit={(value) =>
+              patch({ export: { ...settings.export, video_bitrate_mbps: value } })
+            }
+          />
+          <NumberField
+            label="Video ceiling (Mbps)"
+            value={settings.export.video_max_bitrate_mbps}
+            onCommit={(value) =>
+              patch({ export: { ...settings.export, video_max_bitrate_mbps: value } })
+            }
           />
         </div>
 
@@ -322,12 +346,14 @@ function Field({
   hint,
   value,
   placeholder,
+  list,
   onCommit,
 }: {
   label: string
   hint?: string
   value: string
   placeholder?: string
+  list?: string
   onCommit: (value: string) => void
 }) {
   const [draft, setDraft] = useState(value)
@@ -340,6 +366,7 @@ function Field({
         className="field mt-1 text-sm"
         value={draft}
         placeholder={placeholder}
+        list={list}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={() => draft !== value && onCommit(draft)}
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}

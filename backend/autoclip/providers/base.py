@@ -108,8 +108,8 @@ class TranscriptWindow:
 
 @dataclass
 class DetectionConfig:
-    min_duration_s: float = 20.0
-    max_duration_s: float = 90.0
+    min_duration_s: float = 15.0
+    max_duration_s: float = 35.0
     max_clips: int = 10
     language: str = ""
     #: Prompt file stem in ``autoclip/prompts/``. Versioned so contributors can

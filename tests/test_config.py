@@ -14,7 +14,12 @@ def test_defaults_load_without_a_config_file() -> None:
 
     assert settings.active_provider == "anthropic"
     assert settings.whisper.model == "small"
+    assert settings.clips.min_duration_s == 15.0
+    assert settings.clips.max_duration_s == 35.0
     assert settings.export.loudness_lufs == -14.0
+    assert settings.export.output_fps == 30.0
+    assert settings.export.video_bitrate_mbps == 6.0
+    assert settings.export.video_max_bitrate_mbps == 8.0
     assert set(settings.providers) == {"anthropic", "openai", "gemini", "ollama"}
 
 
@@ -45,7 +50,7 @@ def test_provider_returns_active_by_default() -> None:
     settings.active_provider = "gemini"
 
     assert settings.provider().model == settings.providers["gemini"].model
-    assert settings.provider("openai").model == "gpt-4o"
+    assert settings.provider("openai").model == "gpt-6.2-sol"
 
 
 def test_unknown_provider_key_is_created_on_demand() -> None:

@@ -145,6 +145,9 @@ export interface Settings {
     loudness_lufs: number
     prefer_hardware_encoder: boolean
     crf: number
+    output_fps: number
+    video_bitrate_mbps: number
+    video_max_bitrate_mbps: number
     write_srt: boolean
   }
   insecure_secret_storage: boolean

@@ -133,19 +133,20 @@ class JobQueue:
         def on_progress(event) -> None:
             broker.publish(progress_event(job.id, event))
 
-        runner = PipelineRunner(
-            job,
-            source,
-            on_progress=on_progress,
-            is_cancelled=lambda: self.is_cancelled(job.id),
-        )
-
         try:
+            runner = PipelineRunner(
+                job,
+                source,
+                on_progress=on_progress,
+                is_cancelled=lambda: self.is_cancelled(job.id),
+            )
             clips = await asyncio.to_thread(_run_blocking, runner)
         except JobCancelled:
             broker.publish(Event(type="cancelled", job_id=job.id))
             log.info("Job %s cancelled.", job.id)
         except Exception as exc:
+            # Also covers invalid persisted settings before runner.run starts.
+            store.update_job(job.id, status="failed", error=str(exc))
             broker.publish(Event(type="failed", job_id=job.id, data={"error": str(exc)}))
             log.exception("Job %s failed.", job.id)
         else:

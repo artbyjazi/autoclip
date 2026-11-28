@@ -12,8 +12,11 @@ buys back the clips that live on the seams.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+import re
 from collections.abc import Callable
+from pathlib import Path
 
 from ..db.models import Clip, new_id
 from ..providers import ClipCandidate, DetectionConfig, LLMProvider, TranscriptWindow
@@ -34,6 +37,29 @@ DEDUPE_IOU = 0.4
 #: saturating the GPU, so extra concurrency only adds contention.
 HOSTED_CONCURRENCY = 3
 LOCAL_CONCURRENCY = 1
+
+# Editorial scoring is deliberately deterministic. Small models are useful for
+# proposing moments, but their absolute 0-100 scores are not trustworthy enough
+# to be the final ranking signal.
+IDEAL_MIN_DURATION_S = 18.0
+IDEAL_MAX_DURATION_S = 35.0
+MIN_PUBLISHABLE_SCORE = 50
+
+_OPENING_PRONOUNS = {
+    "he",
+    "her",
+    "hers",
+    "him",
+    "his",
+    "it",
+    "its",
+    "she",
+    "that",
+    "they",
+    "this",
+}
+_WEAK_OPENERS = {"and", "anyway", "because", "but", "so", "then", "um", "well", "yeah"}
+_TOKEN = re.compile(r"[\w']+", re.UNICODE)
 
 
 class HighlightError(RuntimeError):
@@ -127,6 +153,7 @@ async def detect(
     job_id: str,
     silences: list[Silence] | None = None,
     on_progress: Callable[[float], None] | None = None,
+    diagnostics_path: Path | None = None,
 ) -> list[Clip]:
     """Run detection across the whole transcript and return ranked clips."""
     windows = build_windows(transcript)
@@ -139,13 +166,31 @@ async def detect(
     semaphore = asyncio.Semaphore(concurrency)
     completed = 0
     lock = asyncio.Lock()
+    outcomes: list[dict] = []
+
+    def save_diagnostics(clips: list[Clip] | None = None) -> None:
+        if diagnostics_path is None:
+            return
+        payload = {
+            "provider": provider.name,
+            "model": provider.model,
+            "language": transcript.language,
+            "windows": outcomes,
+            "final_clip_count": len(clips or []),
+        }
+        diagnostics_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = diagnostics_path.with_suffix(".json.tmp")
+        temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        temporary.replace(diagnostics_path)
 
     async def run_window(window: TranscriptWindow) -> list[ClipCandidate]:
         nonlocal completed
         async with semaphore:
+            outcome = {"first_word": window.first_word, "last_word": window.last_word}
             try:
                 result = await provider.detect_highlights(window, config)
                 candidates = result.clips
+                outcome.update(status="ok", candidates=[c.model_dump() for c in candidates])
             except Exception as exc:
                 # One bad window shouldn't lose the whole video's other windows.
                 log.warning(
@@ -155,6 +200,8 @@ async def detect(
                     exc,
                 )
                 candidates = []
+                outcome.update(status="failed", error=str(exc))
+            outcomes.append(outcome)
             async with lock:
                 completed += 1
                 if on_progress:
@@ -163,6 +210,14 @@ async def detect(
 
     results = await asyncio.gather(*(run_window(w) for w in windows))
     candidates = [c for group in results for c in group]
+    save_diagnostics()
+
+    failures = [outcome for outcome in outcomes if outcome["status"] == "failed"]
+    if failures and not candidates:
+        raise HighlightError(
+            f"{provider.name}: {len(failures)} of {len(windows)} highlight windows failed; "
+            f"no candidates were returned. First provider error: {failures[0]['error']}"
+        )
 
     if not candidates:
         raise HighlightError(
@@ -172,7 +227,27 @@ async def detect(
         )
 
     log.info("Providers proposed %d raw candidates.", len(candidates))
-    return build_clips(transcript, candidates, config, job_id=job_id, silences=silences or [])
+    decisions: list[dict] = []
+    clips = build_clips(
+        transcript,
+        candidates,
+        config,
+        job_id=job_id,
+        silences=silences or [],
+        decisions=decisions,
+    )
+    outcomes.append({"status": "editorial_checks", "decisions": decisions})
+    save_diagnostics(clips)
+    if not clips:
+        counts: dict[str, int] = {}
+        for decision in decisions:
+            status = decision["status"]
+            counts[status] = counts.get(status, 0) + 1
+        raise HighlightError(
+            f"{provider.name} proposed {len(candidates)} candidates, but none passed "
+            f"editorial validation: {counts}. See highlights_diagnostics.json in the job workspace."
+        )
+    return clips
 
 
 def build_clips(
@@ -182,13 +257,24 @@ def build_clips(
     *,
     job_id: str,
     silences: list[Silence] | None = None,
+    decisions: list[dict] | None = None,
 ) -> list[Clip]:
     """Deduplicate, refine, rank, and truncate raw candidates into clips."""
     deduped = dedupe(candidates)
     log.info("%d candidates remain after dedupe.", len(deduped))
+    if decisions is not None:
+        kept_ids = {id(candidate) for candidate in deduped}
+        decisions.extend(
+            {"candidate": candidate.model_dump(), "status": "duplicate_proposal"}
+            for candidate in candidates
+            if id(candidate) not in kept_ids
+        )
 
     clips: list[Clip] = []
     for candidate in deduped:
+        decision = {"candidate": candidate.model_dump(), "status": "accepted"}
+        if decisions is not None:
+            decisions.append(decision)
         boundary = boundaries.refine(
             transcript,
             candidate.start_word_index,
@@ -198,12 +284,49 @@ def build_clips(
             max_duration_s=config.max_duration_s,
         )
         if boundary is None:
+            decision["status"] = "invalid_duration_or_boundary"
             log.debug(
                 "Dropped candidate %d-%d: no valid boundary within the duration range.",
                 candidate.start_word_index,
                 candidate.end_word_index,
             )
             continue
+
+        hook_status = _hook_status(
+            transcript, candidate.hook, boundary.start_word, boundary.end_word
+        )
+        if hook_status == "shifted":
+            decision["status"] = "shifted_hook"
+            log.debug(
+                "Dropped candidate %d-%d: quoted hook does not match its opening words.",
+                candidate.start_word_index,
+                candidate.end_word_index,
+            )
+            continue
+
+        score, penalties = _editorial_score(
+            transcript,
+            boundary.start_word,
+            boundary.end_word,
+            candidate.score,
+            hook_status=hook_status,
+        )
+        decision.update(score=score, penalties=penalties, hook_status=hook_status)
+        if score < MIN_PUBLISHABLE_SCORE:
+            decision["status"] = "below_score_threshold"
+            log.debug(
+                "Dropped candidate %d-%d: deterministic score %d (%s).",
+                candidate.start_word_index,
+                candidate.end_word_index,
+                score,
+                ", ".join(penalties),
+            )
+            continue
+
+        reason = candidate.reason.strip()
+        if penalties:
+            note = "Auto checks: " + "; ".join(penalties) + "."
+            reason = f"{reason} {note}".strip()
 
         clips.append(
             Clip(
@@ -218,8 +341,8 @@ def build_clips(
                     boundary.start_word, min(boundary.start_word + 8, boundary.end_word)
                 ),
                 hook=candidate.hook.strip(),
-                score=candidate.score,
-                reason=candidate.reason.strip(),
+                score=score,
+                reason=reason,
             )
         )
 
@@ -233,6 +356,90 @@ def build_clips(
 
     log.info("Produced %d final clips.", len(clips))
     return clips
+
+
+def _normalised_tokens(text: str) -> list[str]:
+    return [token.casefold() for token in _TOKEN.findall(text)]
+
+
+def _hook_status(transcript: Transcript, hook: str, start_word: int, end_word: int) -> str:
+    """Return ``match``, ``shifted``, ``absent``, or ``missing`` for a hook.
+
+    A hook found later inside the candidate is conclusive evidence that the
+    model described a different opening than the indices it returned. That
+    candidate is rejected. A hook not found at all receives a score penalty:
+    it may be a paraphrase from a weaker model, but it is not silently trusted.
+    """
+    hook_tokens = _normalised_tokens(hook)
+    if not hook_tokens:
+        return "missing"
+
+    actual = [_normalised_tokens(word.text) for word in transcript.slice(start_word, end_word)]
+    actual_tokens = [tokens[0] for tokens in actual if tokens]
+    size = len(hook_tokens)
+    if actual_tokens[:size] == hook_tokens:
+        return "match"
+
+    for offset in range(1, len(actual_tokens) - size + 1):
+        if actual_tokens[offset : offset + size] == hook_tokens:
+            return "shifted"
+    return "absent"
+
+
+def _editorial_score(
+    transcript: Transcript,
+    start_word: int,
+    end_word: int,
+    raw_score: int,
+    *,
+    hook_status: str,
+) -> tuple[int, list[str]]:
+    """Apply reproducible penalties to a model's subjective score."""
+    penalties: list[tuple[int, str]] = []
+    words = transcript.slice(start_word, end_word)
+    tokens = [_normalised_tokens(word.text) for word in words]
+    flat = [token[0] for token in tokens if token]
+
+    if hook_status == "absent":
+        penalties.append((20, "quoted hook is not in the selected range"))
+    elif hook_status == "missing":
+        penalties.append((8, "model supplied no verifiable hook"))
+
+    segment_starts = {segment.first_word for segment in transcript.segments}
+    complete_opening = (
+        start_word == 0
+        or transcript.words[start_word - 1].ends_sentence
+        or start_word in segment_starts
+    )
+    if not complete_opening:
+        penalties.append((18, "opening is not a sentence or transcript-segment boundary"))
+
+    if flat and flat[0] in _WEAK_OPENERS:
+        penalties.append((10, f"weak opening word '{flat[0]}'"))
+    if flat and flat[0] in _OPENING_PRONOUNS:
+        penalties.append((12, f"opening pronoun '{flat[0]}' may lack context"))
+
+    segment_ends = {segment.last_word for segment in transcript.segments}
+    if not transcript.words[end_word].ends_sentence and end_word not in segment_ends:
+        penalties.append((15, "ending has no complete payoff boundary"))
+
+    repeated = any(
+        (index >= 1 and flat[index] == flat[index - 1])
+        or (index >= 2 and flat[index] == flat[index - 2])
+        for index in range(len(flat))
+    )
+    if repeated:
+        penalties.append((5, "nearby repeated words indicate transcription uncertainty"))
+
+    duration = transcript.words[end_word].end - transcript.words[start_word].start
+    if duration > IDEAL_MAX_DURATION_S:
+        amount = min(20, max(5, round(duration - IDEAL_MAX_DURATION_S)))
+        penalties.append((amount, f"{duration:.1f}s exceeds the {IDEAL_MAX_DURATION_S:.0f}s ideal"))
+    elif duration < IDEAL_MIN_DURATION_S:
+        penalties.append((5, f"{duration:.1f}s is shorter than the ideal range"))
+
+    score = max(0, min(100, raw_score - sum(amount for amount, _ in penalties)))
+    return score, [label for _, label in penalties]
 
 
 def dedupe(
