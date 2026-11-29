@@ -11,11 +11,12 @@ import asyncio
 import hashlib
 import json
 import time
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import httpx
 
+from .campaigns import PRESETS, Campaign, selection_guidance
 from .pipeline import highlights
 from .pipeline.resources import async_resources
 from .pipeline.transcript import Transcript
@@ -88,6 +89,20 @@ async def compare(transcript, models, config, windows, report, factory=OllamaPro
                     "runtime": runtime,
                     "elapsed_s": round(time.perf_counter() - started, 3),
                     "errors": errors,
+                    "window_count": len(windows),
+                    "successful_windows_after_retry": len(windows) - len(errors),
+                    "raw_candidate_count": len(candidates),
+                    "accepted_clip_count": len(clips),
+                    "duplicate_candidate_count": sum(
+                        decision["status"] == "duplicate_proposal" for decision in decisions
+                    ),
+                    "token_usage": None,
+                    "human_review": {
+                        "timestamp_accuracy": None,
+                        "campaign_relevance": None,
+                        "hook_quality": None,
+                        "standalone_coherence": None,
+                    },
                     "decisions": decisions,
                     "clips": [
                         {
@@ -107,6 +122,32 @@ async def compare(transcript, models, config, windows, report, factory=OllamaPro
     return report
 
 
+def prompt_variants(config: DetectionConfig, category: str, campaign: Campaign | None):
+    """Freeze a fair prompt comparison without changing post-processing settings."""
+    if category not in PRESETS:
+        raise ValueError(f"Unknown category: {category}")
+    if campaign is not None and campaign.category != category:
+        raise ValueError("Campaign category must match the selected category.")
+    variants = {
+        "generic": replace(config, campaign_guidance=""),
+        "category": replace(
+            config,
+            campaign_guidance=selection_guidance(Campaign(name="Benchmark", category=category)),
+        ),
+    }
+    if campaign is not None:
+        variants["campaign"] = replace(config, campaign_guidance=selection_guidance(campaign))
+    return variants
+
+
+async def compare_variants(transcript, models, variants, windows, report, factory=OllamaProvider):
+    """Run the same windows sequentially for each prompt and model."""
+    for name, config in variants.items():
+        variant_report = report["variants"][name]
+        await compare(transcript, models, config, windows, variant_report, factory=factory)
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--transcript", type=Path, required=True)
@@ -118,9 +159,17 @@ def main():
     parser.add_argument("--max-duration", type=float, default=35)
     parser.add_argument("--max-clips", type=int, default=3)
     parser.add_argument(
+        "--category", choices=sorted(PRESETS), help="Compare generic and category prompts"
+    )
+    parser.add_argument(
+        "--campaign-json", type=Path, help="Add a campaign profile to the comparison"
+    )
+    parser.add_argument(
         "--run", action="store_true", help="Perform local inference; default is plan only"
     )
     args = parser.parse_args()
+    if args.campaign_json and not args.category:
+        parser.error("--campaign-json requires --category.")
     if not 0 < args.min_duration < args.max_duration:
         parser.error("Duration range must be positive and increasing.")
     if not 1 <= args.max_clips <= 50:
@@ -130,6 +179,22 @@ def main():
         min_duration_s=args.min_duration, max_duration_s=args.max_duration, max_clips=args.max_clips
     )
     windows, report = comparison_plan(transcript, config, args.first_word, args.last_word)
+    variants = None
+    if args.category:
+        try:
+            campaign = (
+                Campaign.model_validate_json(args.campaign_json.read_text(encoding="utf-8"))
+                if args.campaign_json
+                else None
+            )
+            variants = prompt_variants(config, args.category, campaign)
+        except (ValueError, OSError) as exc:
+            parser.error(str(exc))
+        report["category"] = args.category
+        report["variants"] = {
+            name: comparison_plan(transcript, variant, args.first_word, args.last_word)[1]
+            for name, variant in variants.items()
+        }
     models = args.model or ["qwen3:4b-instruct", "llama3.1:8b"]
     report["models"] = models
     report["mode"] = "local_inference" if args.run else "plan_only"
@@ -146,7 +211,10 @@ def main():
         report["installed_models"] = [
             model for model in tags.get("models", []) if model.get("name") in models
         ]
-        asyncio.run(compare(transcript, models, config, windows, report))
+        if variants is None:
+            asyncio.run(compare(transcript, models, config, windows, report))
+        else:
+            asyncio.run(compare_variants(transcript, models, variants, windows, report))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     temporary = args.output.with_suffix(".json.tmp")
     temporary.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")

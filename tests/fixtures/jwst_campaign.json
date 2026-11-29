@@ -1,0 +1,9 @@
+{
+  "name": "JWST educational benchmark",
+  "category": "education",
+  "objective": "Find clear explanations of what the James Webb Space Telescope reveals about the universe.",
+  "audience": "Curious viewers without a specialist astronomy background",
+  "preferred_topics": ["infrared observations", "distant galaxies", "scientific discoveries"],
+  "highlight_types": ["a clear question and answer", "a self-contained scientific explanation"],
+  "instructions": "Preserve the speaker's qualifications and the scientific meaning. Avoid sensational claims."
+}
