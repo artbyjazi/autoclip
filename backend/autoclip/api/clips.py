@@ -213,6 +213,7 @@ async def patch_clip(clip_id: str, payload: ClipPatchIn) -> ClipOut:
         status=payload.status or ("candidate" if trimmed and clip.status == "exported" else None),
         user_trimmed=True if trimmed else None,
         edited_words=edited_words,
+        visual_review_status="pending" if trimmed else payload.visual_review_status,
     )
 
     updated = await asyncio.to_thread(store.get_clip, clip_id)
@@ -249,6 +250,9 @@ async def patch_captions(clip_id: str, payload: CaptionPatchIn) -> ClipOut:
         ratio=payload.ratio or defaults.ratio,
     )
     await asyncio.to_thread(store.upsert_clip_edit, edit)
+    if clip.visual_review_required:
+        await asyncio.to_thread(store.update_clip, clip_id, visual_review_status="pending")
+        clip.visual_review_status = "pending"
     if clip.status == "exported":
         await asyncio.to_thread(store.update_clip, clip_id, status="candidate")
         clip.status = "candidate"

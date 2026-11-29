@@ -8,7 +8,7 @@ import logging
 from fastapi import APIRouter, HTTPException, Request
 from sse_starlette.sse import EventSourceResponse
 
-from ..campaigns import Campaign
+from ..campaigns import Campaign, selection_guidance
 from ..config import load as load_settings
 from ..db import store
 from ..db.models import Job, new_id
@@ -64,9 +64,15 @@ async def create_job(payload: JobCreateIn) -> JobOut:
         profile = Campaign.model_validate(campaign)
         if profile.status != "active":
             raise HTTPException(status_code=400, detail="Campaign is archived.")
-        campaign = {**campaign, "ranking_version": 2}
+        campaign = {
+            **campaign,
+            "ranking_version": 3,
+            "selection_guidance_snapshot": selection_guidance(profile),
+        }
         for field in ("min_duration_s", "max_duration_s", "max_clips"):
             value = getattr(profile, field)
+            if value is None and field in ("min_duration_s", "max_duration_s"):
+                value = getattr(profile, f"preferred_{field}")
             if value is not None:
                 setattr(settings.clips, field, value)
     settings = _apply_overrides(settings, payload.settings)

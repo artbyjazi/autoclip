@@ -250,12 +250,8 @@ async def detect(
         )
 
     if not candidates:
-        raise HighlightError(
-            f"{provider.name} completed {len(windows)} highlight windows but proposed no clips. "
-            f"Transcript language: {transcript.language or 'undetermined'}. "
-            "Review transcription quality, language and clip duration settings. "
-            + (" ".join(quality_warnings) if quality_warnings else "")
-        )
+        log.info("No highlights proposed in %d successfully processed windows.", len(windows))
+        return []
 
     log.info("Providers proposed %d raw candidates.", len(candidates))
     decisions: list[dict] = []
@@ -274,10 +270,7 @@ async def detect(
         for decision in decisions:
             status = decision["status"]
             counts[status] = counts.get(status, 0) + 1
-        raise HighlightError(
-            f"{provider.name} proposed {len(candidates)} candidates, but none passed "
-            f"editorial validation: {counts}. See highlights_diagnostics.json in the job workspace."
-        )
+        log.info("No candidates passed editorial validation: %s", counts)
     return clips
 
 
@@ -344,10 +337,14 @@ def build_clips(
             candidate.score,
             hook_status=hook_status,
             ideal_min_duration_s=(
-                config.min_duration_s if config.campaign_duration_ranking else IDEAL_MIN_DURATION_S
+                (config.preferred_min_duration_s or config.min_duration_s)
+                if config.campaign_duration_ranking
+                else IDEAL_MIN_DURATION_S
             ),
             ideal_max_duration_s=(
-                config.max_duration_s if config.campaign_duration_ranking else IDEAL_MAX_DURATION_S
+                (config.preferred_max_duration_s or config.max_duration_s)
+                if config.campaign_duration_ranking
+                else IDEAL_MAX_DURATION_S
             ),
         )
         decision.update(score=score, penalties=penalties, hook_status=hook_status)

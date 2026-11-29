@@ -20,6 +20,8 @@ export interface Campaign {
   platform_tags: Record<string, string>
   min_duration_s: number | null
   max_duration_s: number | null
+  preferred_min_duration_s?: number | null
+  preferred_max_duration_s?: number | null
   [key: string]: unknown
 }
 
@@ -50,6 +52,7 @@ export interface Job {
   error: string | null
   provider: string
   campaign?: Campaign | null
+  warnings: string[]
   created_at: string
   updated_at: string
   started_at: string | null
@@ -86,6 +89,8 @@ export interface Clip {
   reason: string
   status: ClipStatus
   user_trimmed: boolean
+  visual_review_required: boolean
+  visual_review_status: 'pending' | 'reviewed' | 'issue_found'
   caption_style: string
   ratio: string
   exports: ExportRecord[]
@@ -269,6 +274,9 @@ export const api = {
   getJob: (id: string) => request<Job>(`/api/jobs/${id}`),
 
   listCampaigns: () => request<Campaign[]>('/api/campaigns'),
+  previewCampaign: (campaign: Campaign) => request<{ core: string; selection_guidance: string }>('/api/campaigns/preview', {
+    method: 'POST', body: JSON.stringify(campaign),
+  }),
   saveCampaign: (campaign: Campaign) => request<Campaign>(campaign.id ? `/api/campaigns/${campaign.id}` : '/api/campaigns', {
     method: campaign.id ? 'PUT' : 'POST', body: JSON.stringify(campaign),
   }),
@@ -290,7 +298,7 @@ export const api = {
 
   patchClip: (
     clipId: string,
-    patch: { start_s?: number; end_s?: number; title?: string; status?: ClipStatus },
+    patch: { start_s?: number; end_s?: number; title?: string; status?: ClipStatus; visual_review_status?: Clip['visual_review_status'] },
   ) => request<Clip>(`/api/clips/${clipId}`, { method: 'PATCH', body: JSON.stringify(patch) }),
 
   patchCaptions: (

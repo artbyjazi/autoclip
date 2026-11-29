@@ -84,7 +84,7 @@ class ClipCandidate(BaseModel):
 
 
 class ClipCandidates(BaseModel):
-    clips: list[ClipCandidate] = Field(default_factory=list)
+    clips: list[ClipCandidate]
 
 
 @dataclass
@@ -121,6 +121,9 @@ class DetectionConfig:
     temperature: float = 0.0
     campaign_guidance: str = ""
     campaign_duration_ranking: bool = False
+    preferred_min_duration_s: float | None = None
+    preferred_max_duration_s: float | None = None
+    schema_output: bool = False
 
 
 @dataclass

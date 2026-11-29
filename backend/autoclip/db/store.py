@@ -82,8 +82,8 @@ def create_job(job: Job) -> Job:
             """
             INSERT INTO jobs (id, source_id, status, current_stage, progress, error,
                               provider, settings_json, stage_timings_json, created_at,
-                              updated_at, started_at, finished_at, campaign_json)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                              updated_at, started_at, finished_at, campaign_json, warnings_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 job.id,
@@ -100,6 +100,7 @@ def create_job(job: Job) -> Job:
                 job.started_at,
                 job.finished_at,
                 json.dumps(job.campaign, ensure_ascii=False) if job.campaign else None,
+                json.dumps(job.warnings),
             ),
         )
     return job
@@ -173,6 +174,7 @@ def update_job(
     started_at: str | None | _Unset = UNSET,
     finished_at: str | None | _Unset = UNSET,
     stage_timings: dict[str, float] | None = None,
+    warnings: list[str] | None = None,
 ) -> None:
     """Patch the supplied fields. Omitted fields are left untouched.
 
@@ -187,6 +189,7 @@ def update_job(
         ("current_stage", current_stage),
         ("progress", progress),
         ("stage_timings_json", json.dumps(stage_timings) if stage_timings is not None else None),
+        ("warnings_json", json.dumps(warnings) if warnings is not None else None),
     ):
         if value is not None:
             fields[name] = value
@@ -272,8 +275,9 @@ def replace_clips(job_id: str, clips: list[Clip]) -> list[Clip]:
         conn.executemany(
             """
             INSERT INTO clips (id, job_id, rank, start_s, end_s, start_word, end_word,
-                               title, hook, score, reason, status, user_trimmed, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                               title, hook, score, reason, status, user_trimmed, created_at,
+                               visual_review_required)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
                 (
@@ -291,6 +295,7 @@ def replace_clips(job_id: str, clips: list[Clip]) -> list[Clip]:
                     c.status,
                     int(c.user_trimmed),
                     c.created_at,
+                    int(c.visual_review_required),
                 )
                 for c in clips
             ],
@@ -323,6 +328,7 @@ def update_clip(
     status: ClipStatus | None = None,
     user_trimmed: bool | None = None,
     edited_words: list[dict] | None | _Unset = UNSET,
+    visual_review_status: str | None = None,
 ) -> None:
     fields: dict[str, Any] = {}
     for name, value in (
@@ -332,6 +338,7 @@ def update_clip(
         ("end_word", end_word),
         ("title", title),
         ("status", status),
+        ("visual_review_status", visual_review_status),
     ):
         if value is not None:
             fields[name] = value

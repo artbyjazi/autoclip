@@ -168,21 +168,44 @@ async def test_provider_failure_is_preserved(tmp_path) -> None:
     assert json.loads(path.read_text())["windows"][0]["status"] == "failed"
 
 
-async def test_rejected_candidates_do_not_report_success(tmp_path) -> None:
+async def test_no_proposals_is_a_successful_empty_result(tmp_path) -> None:
+    async def propose(*args):
+        return SimpleNamespace(clips=[])
+
+    provider = SimpleNamespace(name="ollama", model="test", detect_highlights=propose)
+    path = tmp_path / "diagnostics.json"
+    assert (
+        await highlights.detect(
+            jwst_boundary_excerpt(),
+            provider,
+            DetectionConfig(),
+            job_id="test",
+            diagnostics_path=path,
+        )
+        == []
+    )
+    assert json.loads(path.read_text())["windows"][0]["status"] == "ok"
+
+
+async def test_rejected_candidates_return_empty_with_diagnostics(tmp_path) -> None:
     async def propose(*args):
         return SimpleNamespace(
             clips=[ClipCandidate(start_word_index=14, end_word_index=50, hook="we need", score=92)]
         )
 
     provider = SimpleNamespace(name="ollama", model="test", detect_highlights=propose)
-    with pytest.raises(highlights.HighlightError, match="editorial validation"):
+    path = tmp_path / "diagnostics.json"
+    assert (
         await highlights.detect(
             jwst_boundary_excerpt(),
             provider,
             DetectionConfig(),
             job_id="test",
-            diagnostics_path=tmp_path / "diagnostics.json",
+            diagnostics_path=path,
         )
+        == []
+    )
+    assert json.loads(path.read_text())["windows"][-1]["decisions"][0]["status"] == "shifted_hook"
 
 
 def jwst_boundary_excerpt() -> Transcript:

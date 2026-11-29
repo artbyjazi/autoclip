@@ -28,11 +28,35 @@ input; the prompt and independent checks reduce risk but cannot guarantee that
 the model will ignore adversarial content.
 
 The review page shows the selected clip with campaign requirements, manual
-checks and unconfirmed definitions. These are prompts for human review, not
-persisted per-clip decisions or automated compliance checks. Post-publication
-results cannot be verified in the app. Newly created campaign jobs use their
-effective duration range for editorial ranking. Older campaign jobs and generic
-jobs retain their original ranking behavior, including the 18–35 second ideal.
+checks and unconfirmed definitions. Every campaign candidate is flagged for
+visual review because selection uses transcript data only. You can record that
+you reviewed it or found an issue; this is not a compliance determination.
+Trimming or changing captions, style or ratio resets that review. Requirements
+and post-publication results are not automatically verified.
+
+Profiles distinguish detection limits from optional editorial duration
+preferences. Campaign limits take precedence over preferences; where a campaign
+limit is absent, a preference supplies that job's detection default. Explicit
+project settings override both, and global settings fill in any remaining gaps.
+The effective limits are applied by the detection pipeline. Preferences also
+affect ranking and the prompt. The Foltyn example for new installations recommends
+20–45 seconds without making that a mandatory rule. Existing saved profiles
+are not rewritten: if an older Foltyn profile uses 20–45 as detection limits,
+edit it to move those values into the preferred fields if desired.
+
+New jobs snapshot the campaign guidance, and campaign requests use an Ollama
+JSON schema in addition to independent validation. Generic jobs retain JSON
+mode. Older jobs keep their prior ranking and prompt composition behavior.
+Empty, successfully analyzed sources now finish without clips. If a window
+fails while others yield candidates, the job records a warning so the review
+page identifies incomplete coverage. Model-level prompt injection resistance
+and the absence of context truncation cannot be guaranteed.
+
+The schema-constrained path was smoke-tested with `qwen3:4b-instruct` on the
+JWST words 90–176 excerpt: each of the three prompt variants completed its
+single window without a final provider error and produced one accepted clip.
+This is a compatibility check, not evidence of better quality or broad model
+compatibility. The local report is `comparison-results/jwst-schema-prompts.json`.
 
 ## Comparing prompts locally
 
@@ -46,7 +70,9 @@ This produces a plan without calling a model. Add `--run` for local Ollama
 inference. Repeat `--model` to compare models sequentially. The JSON campaign
 file uses the same fields as the campaign API; its category must match
 `--category`. Omit `--campaign-json` to compare only generic and category
-prompts. For gaming, use an authorised transcript and a gaming profile; do not
+prompts. All variants in a category comparison use the same schema-constrained
+output for a fair prompt comparison; earlier JWST reports used JSON mode.
+For gaming, use an authorised transcript and a gaming profile; do not
 use the educational example as a proxy for gaming quality.
 
 Each variant records its exact prompts, transcript hash, configuration, window
@@ -73,3 +99,24 @@ not a speed or quality ranking. All three accepted clips received an automatic
 warning about their opening boundary; actual timestamp accuracy, continuity
 and editorial quality still need review against the footage. The full local
 report is `comparison-results/jwst-prompts.json`.
+
+Two more excerpts from the same transcript were compared under the same model,
+settings and prompt variants:
+
+| Excerpt | Generic: proposed / accepted | Category: proposed / accepted | Campaign: proposed / accepted |
+| --- | --- | --- | --- |
+| Opening, words 0–89 | 2 / 0 | 2 / 0 | 1 / 0 |
+| Research, words 292–381 | 1 / 0 | 1 / 0 | 1 / 0 |
+
+All six windows completed without a final provider error. Opening proposals
+were rejected for duration or boundaries, or for hooks that did not match the
+proposed starting words. The three research proposals were rejected by the
+duration or boundary check. This does not establish that the excerpts contain no
+usable material: the test uses fixed excerpt boundaries and a 15–35 second
+range. It also does not establish which prompt is best. In the previous excerpt,
+the longer campaign-selected clip ends with a reference to an image, so review
+the actual footage to decide whether it has enough visual context.
+
+The additional reports are `comparison-results/jwst-prompts-opening.json` and
+`comparison-results/jwst-prompts-research.json`. Repeat with other excerpts
+and authorised gaming material before changing presets based on these results.

@@ -162,3 +162,72 @@ async def test_campaign_ranking_version_is_snapshotted(
     await runner._stage_highlights(Transcript(), [])
     await runner._stage_highlights(Transcript(), [])
     assert seen == [expected]
+
+
+async def test_partial_window_failure_is_visible_on_job(initialised_db, tmp_path, monkeypatch):
+    import json
+    from types import SimpleNamespace
+
+    from autoclip.pipeline import runner as module
+
+    runner = make_runner(tmp_path)
+
+    async def detect(*args, diagnostics_path, **kwargs):
+        diagnostics_path.write_text(json.dumps({"windows": [{"status": "failed"}]}))
+        return [Clip(id="clip", job_id=runner.job.id, start_s=0, end_s=1)]
+
+    async def release():
+        pass
+
+    monkeypatch.setattr(
+        module, "build_provider", lambda *a: SimpleNamespace(name="local", release=release)
+    )
+    monkeypatch.setattr(module.highlights, "detect", detect)
+    await runner._stage_highlights(Transcript(), [])
+    assert "may omit" in store.get_job(runner.job.id).warnings[0]
+
+
+async def test_campaign_runs_highlight_pipeline_and_persists_visual_review(
+    initialised_db, tmp_path, monkeypatch
+):
+    from types import SimpleNamespace
+
+    from autoclip.pipeline import runner as module
+    from autoclip.providers import ClipCandidate
+
+    runner = make_runner(tmp_path)
+    runner.job.campaign = {
+        "name": "Science",
+        "category": "education",
+        "ranking_version": 3,
+        "selection_guidance_snapshot": "Frozen science guidance",
+    }
+    transcript = Transcript.load(Path(__file__).parent / "fixtures" / "jwst_editorial.json")
+    transcript.words = transcript.words[90:141]
+    transcript.segments = []
+    seen = []
+
+    async def detect(window, config):
+        seen.append((config.campaign_guidance, config.schema_output))
+        return SimpleNamespace(
+            clips=[
+                ClipCandidate(
+                    start_word_index=0, end_word_index=50, hook="in order to see", score=90
+                )
+            ]
+        )
+
+    async def release():
+        pass
+
+    monkeypatch.setattr(
+        module,
+        "build_provider",
+        lambda *a: SimpleNamespace(
+            name="ollama", model="test", detect_highlights=detect, release=release
+        ),
+    )
+    clips = await runner._stage_highlights(transcript, [])
+    assert seen == [("Frozen science guidance", True)]
+    assert len(clips) == 1
+    assert store.get_clip(clips[0].id).visual_review_required is True

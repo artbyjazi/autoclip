@@ -399,12 +399,24 @@ class PipelineRunner:
         if self.job.campaign:
             from ..campaigns import Campaign, selection_guidance
 
-            config.campaign_guidance = selection_guidance(
-                Campaign.model_validate(self.job.campaign)
+            profile = Campaign.model_validate(self.job.campaign)
+            config.campaign_guidance = self.job.campaign.get("selection_guidance_snapshot") or (
+                selection_guidance(profile)
             )
-            config.campaign_duration_ranking = self.job.campaign.get("ranking_version") == 2
+            version = self.job.campaign.get("ranking_version")
+            config.schema_output = version == 3
+            config.campaign_duration_ranking = version in (2, 3)
+            if version == 3:
+                config.preferred_min_duration_s = profile.preferred_min_duration_s
+                config.preferred_max_duration_s = profile.preferred_max_duration_s
         provider_settings = self.settings.providers.get(provider_name, ProviderSettings())
         config_key = asdict(config)
+        if not config.schema_output:
+            config_key.pop("schema_output")
+        if config.preferred_min_duration_s is None:
+            config_key.pop("preferred_min_duration_s")
+        if config.preferred_max_duration_s is None:
+            config_key.pop("preferred_max_duration_s")
         if not config.campaign_duration_ranking:
             config_key.pop("campaign_duration_ranking")
         if not config.campaign_guidance:
@@ -469,6 +481,25 @@ class PipelineRunner:
         finally:
             await provider.release()
 
+        diagnostics_file = self.workspace.root / "highlights_diagnostics.json"
+        if diagnostics_file.exists():
+            diagnostics = json.loads(diagnostics_file.read_text(encoding="utf-8"))
+            failed = sum(item.get("status") == "failed" for item in diagnostics.get("windows", []))
+            warnings = []
+            if failed:
+                warnings.append(
+                    f"{failed} transcript window(s) failed highlight detection; "
+                    "the results may omit relevant moments."
+                )
+            if not clips:
+                warnings.append(
+                    "No clips passed highlight detection and editorial checks. "
+                    "Review the source and detection settings."
+                )
+            store.update_job(self.job.id, warnings=warnings)
+        if self.job.campaign:
+            for clip in clips:
+                clip.visual_review_required = True
         store.replace_clips(self.job.id, clips)
         selection.write_text(json.dumps([clip.id for clip in clips]), encoding="utf-8")
         cache.record(selection, highlight_key)

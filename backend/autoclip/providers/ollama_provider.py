@@ -14,7 +14,7 @@ import logging
 
 import httpx
 
-from .base import DetectionConfig, LLMProvider, ProviderError, ProviderStatus
+from .base import ClipCandidates, DetectionConfig, LLMProvider, ProviderError, ProviderStatus
 
 log = logging.getLogger(__name__)
 
@@ -66,7 +66,7 @@ class OllamaProvider(LLMProvider):
             "stream": False,
             # Ollama's JSON mode constrains decoding to valid JSON, which is the
             # single biggest reliability win for small local models.
-            "format": "json",
+            "format": ClipCandidates.model_json_schema() if config.schema_output else "json",
             "options": {
                 "temperature": config.temperature,
                 "num_ctx": CONTEXT_LENGTH,

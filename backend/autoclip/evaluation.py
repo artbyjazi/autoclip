@@ -128,6 +128,7 @@ def prompt_variants(config: DetectionConfig, category: str, campaign: Campaign |
         raise ValueError(f"Unknown category: {category}")
     if campaign is not None and campaign.category != category:
         raise ValueError("Campaign category must match the selected category.")
+    config = replace(config, schema_output=True)
     variants = {
         "generic": replace(config, campaign_guidance=""),
         "category": replace(

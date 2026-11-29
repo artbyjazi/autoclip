@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException
 from ..campaigns import PRESETS, Campaign, selection_guidance
 from ..db import store
 from ..db.models import new_id
+from ..providers.base import load_prompt
 
 router = APIRouter(prefix="/api/campaigns", tags=["campaigns"])
 
@@ -14,6 +15,11 @@ router = APIRouter(prefix="/api/campaigns", tags=["campaigns"])
 @router.get("/presets")
 async def presets() -> dict[str, str]:
     return PRESETS
+
+
+@router.post("/preview")
+async def preview_draft(profile: Campaign) -> dict[str, str]:
+    return {"core": load_prompt("highlight_v2"), "selection_guidance": selection_guidance(profile)}
 
 
 @router.get("")

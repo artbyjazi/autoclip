@@ -16,6 +16,13 @@ from autoclip.providers.base import (
     extract_json_object,
 )
 
+
+def test_candidate_response_requires_clips_field():
+    with pytest.raises(ValueError):
+        ClipCandidates.model_validate({})
+    assert ClipCandidates.model_validate({"clips": []}).clips == []
+
+
 VALID = '{"clips":[{"start_word_index":10,"end_word_index":50,"title":"T","score":80}]}'
 
 
@@ -160,6 +167,12 @@ class TestCandidateCoercion:
 
 
 class TestDetectionLoop:
+    async def test_missing_clips_triggers_repair(self, window: TranscriptWindow) -> None:
+        provider = ScriptedProvider(["{}", '{"clips":[]}'])
+        result = await provider.detect_highlights(window, DetectionConfig())
+        assert result.clips == []
+        assert len(provider.prompts) == 2
+
     async def test_valid_response_needs_no_retry(self, window: TranscriptWindow) -> None:
         provider = ScriptedProvider([VALID])
 
@@ -316,6 +329,9 @@ class TestRegistry:
         assert response == '{"clips":[]}'
         assert requests[0][0] == "http://localhost:11434/api/generate"
         assert requests[0][1]["options"] == {"temperature": 0.2, "num_ctx": 6144}
+        assert requests[0][1]["format"] == "json"
+        await provider._complete("system", "user", DetectionConfig(schema_output=True))
+        assert "clips" in requests[1][1]["format"]["required"]
 
     async def test_ollama_release_unloads_the_selected_model(self, monkeypatch) -> None:
         from autoclip.providers import OllamaProvider
