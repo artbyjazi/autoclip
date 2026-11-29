@@ -281,6 +281,42 @@ class TestRegistry:
 
         assert provider.base_url == "https://openrouter.ai/api/v1"
 
+    async def test_ollama_uses_a_bounded_context_per_request(self, monkeypatch) -> None:
+        from autoclip.providers import OllamaProvider
+        from autoclip.providers import ollama_provider as module
+
+        requests: list[tuple[str, dict]] = []
+
+        class Response:
+            def raise_for_status(self) -> None:
+                pass
+
+            def json(self) -> dict:
+                return {"response": '{"clips":[]}'}
+
+        class Client:
+            def __init__(self, **_kwargs) -> None:
+                pass
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *_args) -> None:
+                pass
+
+            async def post(self, url: str, *, json: dict):
+                requests.append((url, json))
+                return Response()
+
+        monkeypatch.setattr(module.httpx, "AsyncClient", Client)
+        provider = OllamaProvider("qwen3:4b-instruct")
+
+        response = await provider._complete("system", "user", DetectionConfig(temperature=0.2))
+
+        assert response == '{"clips":[]}'
+        assert requests[0][0] == "http://localhost:11434/api/generate"
+        assert requests[0][1]["options"] == {"temperature": 0.2, "num_ctx": 6144}
+
     async def test_ollama_release_unloads_the_selected_model(self, monkeypatch) -> None:
         from autoclip.providers import OllamaProvider
         from autoclip.providers import ollama_provider as module

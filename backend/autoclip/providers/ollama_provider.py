@@ -20,6 +20,12 @@ log = logging.getLogger(__name__)
 
 DEFAULT_BASE_URL = "http://localhost:11434"
 
+#: AutoClip's annotated 120-word windows can approach 4K tokens once the
+#: system prompt and JSON response are included. 6K keeps enough response and
+#: repair headroom while avoiding Ollama's much larger global/app context from
+#: forcing most of a local model into system RAM on small GPUs.
+CONTEXT_LENGTH = 6144
+
 #: Models with enough instruction-following to hold the JSON contract and enough
 #: judgement to rank clips sensibly. Below roughly 7B, selection quality falls
 #: off sharply even when the JSON stays valid.
@@ -61,7 +67,10 @@ class OllamaProvider(LLMProvider):
             # Ollama's JSON mode constrains decoding to valid JSON, which is the
             # single biggest reliability win for small local models.
             "format": "json",
-            "options": {"temperature": config.temperature},
+            "options": {
+                "temperature": config.temperature,
+                "num_ctx": CONTEXT_LENGTH,
+            },
         }
 
         try:
