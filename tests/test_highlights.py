@@ -296,6 +296,27 @@ def test_missing_hook_and_incomplete_opening_reduce_score() -> None:
     assert any("opening" in penalty for penalty in penalties)
 
 
+def test_new_campaign_ranking_respects_effective_duration_range() -> None:
+    transcript = Transcript(
+        words=[Word(f"word{i}" + ("." if i == 39 else ""), i, i + 1) for i in range(40)]
+    )
+    candidate = ClipCandidate(
+        start_word_index=0, end_word_index=39, hook="word0 word1 word2 word3", score=90
+    )
+    base = {"min_duration_s": 20, "max_duration_s": 45}
+    old = highlights.build_clips(transcript, [candidate], DetectionConfig(**base), job_id="old")
+    new = highlights.build_clips(
+        transcript,
+        [candidate],
+        DetectionConfig(**base, campaign_duration_ranking=True),
+        job_id="new",
+    )
+    assert len(old) == len(new) == 1
+    assert new[0].score == old[0].score + 5
+    assert "exceeds" in old[0].reason
+    assert "exceeds" not in new[0].reason
+
+
 def test_exact_jwst_run_on_is_cleaned_without_changing_alignment() -> None:
     spec = [
         ("the", 175.74, 175.84),

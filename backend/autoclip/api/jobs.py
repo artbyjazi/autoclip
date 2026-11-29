@@ -64,6 +64,7 @@ async def create_job(payload: JobCreateIn) -> JobOut:
         profile = Campaign.model_validate(campaign)
         if profile.status != "active":
             raise HTTPException(status_code=400, detail="Campaign is archived.")
+        campaign = {**campaign, "ranking_version": 2}
         for field in ("min_duration_s", "max_duration_s", "max_clips"):
             value = getattr(profile, field)
             if value is not None:

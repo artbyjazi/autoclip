@@ -120,6 +120,7 @@ class DetectionConfig:
     #: Extraction benefits from low sampling variance; callers can override.
     temperature: float = 0.0
     campaign_guidance: str = ""
+    campaign_duration_ranking: bool = False
 
 
 @dataclass

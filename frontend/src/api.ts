@@ -49,6 +49,7 @@ export interface Job {
   progress: number
   error: string | null
   provider: string
+  campaign?: Campaign | null
   created_at: string
   updated_at: string
   started_at: string | null

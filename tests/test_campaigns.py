@@ -38,6 +38,7 @@ def test_campaign_api_and_frozen_job(monkeypatch, tmp_path):
         assert response.status_code == 201
         job = store.get_job(response.json()["id"])
         assert job.campaign["objective"] == "Explain space"
+        assert job.campaign["ranking_version"] == 2
         assert job.settings["clips"]["min_duration_s"] == 20
         assert job.settings["clips"]["max_duration_s"] == 40
         profile["objective"] = "Changed later"

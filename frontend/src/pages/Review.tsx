@@ -262,6 +262,8 @@ function JobReview({ jobId }: { jobId: string | undefined }) {
 
       <JobTimings job={job} />
 
+      {job.campaign && <CampaignReview campaign={job.campaign} selected={selected} />}
+
       {error && (
         <div className="mt-6 max-w-3xl">
           <ErrorNote error={error} onDismiss={() => setError(null)} />
@@ -438,6 +440,40 @@ function JobReview({ jobId }: { jobId: string | undefined }) {
         </div>
       )}
     </div>
+  )
+}
+
+function CampaignReview({ campaign, selected }: { campaign: NonNullable<Job['campaign']>; selected: Clip | null }) {
+  const requirements = [...campaign.requirements, ...campaign.restrictions].filter(Boolean)
+  const checks = campaign.review_checks.filter(Boolean)
+  const unknowns = campaign.unconfirmed.filter(Boolean)
+  return (
+    <details className="mt-6 max-w-4xl border border-ink-800 p-4 text-sm text-ink-300" open>
+      <summary className="cursor-pointer font-medium text-ink-100">
+        Campaign review: {campaign.name}
+      </summary>
+      <p className="mt-3 text-ink-400">
+        {selected ? `Reviewing “${selected.title}”. ` : ''}
+        Requirements have not been automatically verified. Check the final edit before publishing.
+      </p>
+      {checks.length > 0 && <div className="mt-4">
+        <p className="eyebrow">Requires manual review</p>
+        <ul className="mt-2 list-disc space-y-1 pl-5">{checks.map((item, i) => <li key={i}>{item}</li>)}</ul>
+      </div>}
+      {requirements.length > 0 && <div className="mt-4">
+        <p className="eyebrow">Requirements and restrictions — not assessed</p>
+        <ul className="mt-2 list-disc space-y-1 pl-5">{requirements.map((item, i) => <li key={i}>{item}</li>)}</ul>
+      </div>}
+      {Object.keys(campaign.platform_tags).length > 0 && <div className="mt-4">
+        <p className="eyebrow">Platform tags — check before publishing</p>
+        {Object.entries(campaign.platform_tags).filter(([, tag]) => tag).map(([platform, tag]) => <p key={platform}>{platform}: {tag}</p>)}
+      </div>}
+      {unknowns.length > 0 && <div className="mt-4">
+        <p className="eyebrow">Unconfirmed definitions</p>
+        <ul className="mt-2 list-disc space-y-1 pl-5">{unknowns.map((item, i) => <li key={i}>{item}</li>)}</ul>
+      </div>}
+      <p className="mt-4 text-ink-400">Post-publication engagement, audience and approval cannot be verified here.</p>
+    </details>
   )
 }
 

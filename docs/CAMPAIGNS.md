@@ -27,6 +27,9 @@ global settings or secrets. Profile text and transcripts are untrusted model
 input; the prompt and independent checks reduce risk but cannot guarantee that
 the model will ignore adversarial content.
 
-This first iteration does not yet add candidate-level verification statuses or
-automated campaign compliance checks. The existing editorial ranking continues
-to prefer 18–35 second clips even when a campaign allows longer clips.
+The review page shows the selected clip with campaign requirements, manual
+checks and unconfirmed definitions. These are prompts for human review, not
+persisted per-clip decisions or automated compliance checks. Post-publication
+results cannot be verified in the app. Newly created campaign jobs use their
+effective duration range for editorial ranking. Older campaign jobs and generic
+jobs retain their original ranking behavior, including the 18–35 second ideal.

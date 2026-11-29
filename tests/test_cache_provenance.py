@@ -132,3 +132,33 @@ async def test_empty_highlight_result_is_reused_but_config_change_recomputes(
     runner.settings.clips.max_clips = 2
     await runner._stage_highlights(Transcript(), [])
     assert len(calls) == 2
+
+
+@pytest.mark.parametrize("ranking_version,expected", [(None, False), (2, True)])
+async def test_campaign_ranking_version_is_snapshotted(
+    initialised_db, tmp_path, monkeypatch, ranking_version, expected
+):
+    from types import SimpleNamespace
+
+    from autoclip.pipeline import runner as module
+
+    runner = make_runner(tmp_path)
+    runner.job.campaign = {"name": "Campaign", "category": "gaming"}
+    if ranking_version is not None:
+        runner.job.campaign["ranking_version"] = ranking_version
+    seen = []
+
+    async def detect(transcript, provider, config, **kwargs):
+        seen.append(config.campaign_duration_ranking)
+        return []
+
+    async def release():
+        pass
+
+    monkeypatch.setattr(
+        module, "build_provider", lambda *a: SimpleNamespace(name="local", release=release)
+    )
+    monkeypatch.setattr(module.highlights, "detect", detect)
+    await runner._stage_highlights(Transcript(), [])
+    await runner._stage_highlights(Transcript(), [])
+    assert seen == [expected]

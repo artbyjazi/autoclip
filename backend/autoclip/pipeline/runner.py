@@ -402,8 +402,11 @@ class PipelineRunner:
             config.campaign_guidance = selection_guidance(
                 Campaign.model_validate(self.job.campaign)
             )
+            config.campaign_duration_ranking = self.job.campaign.get("ranking_version") == 2
         provider_settings = self.settings.providers.get(provider_name, ProviderSettings())
         config_key = asdict(config)
+        if not config.campaign_duration_ranking:
+            config_key.pop("campaign_duration_ranking")
         if not config.campaign_guidance:
             config_key.pop("campaign_guidance")  # Preserve existing generic-job cache keys.
         highlight_key = cache.fingerprint(
