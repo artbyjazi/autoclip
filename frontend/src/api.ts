@@ -261,6 +261,7 @@ export const api = {
 
   getCropPath: (clipId: string) => request<CropPath>(`/api/clips/${clipId}/crop-path`),
   getClipWords: (clipId: string) => request<Word[]>(`/api/clips/${clipId}/words`),
+  getCaptionPlan: (clipId: string) => request<{ groups: Word[][] }>(`/api/clips/${clipId}/caption-plan`),
 
   patchClip: (
     clipId: string,

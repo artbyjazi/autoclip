@@ -19,6 +19,39 @@ from autoclip.pipeline.runner import JobCancelled, PipelineRunner
 from autoclip.pipeline.transcript import Transcript
 
 
+async def test_repeated_request_cancellation_retains_gate_until_thread_finishes():
+    entered = threading.Event()
+    release = threading.Event()
+    finished = threading.Event()
+
+    def render():
+        entered.set()
+        release.wait(3)
+        finished.set()
+
+    @resources.serialized
+    async def request():
+        await asyncio.to_thread(render)
+
+    task = asyncio.create_task(request())
+    assert await asyncio.to_thread(entered.wait, 1)
+    try:
+        task.cancel()
+        await asyncio.sleep(0.01)
+        task.cancel()
+        await asyncio.sleep(0.01)
+        acquired = resources._gate.acquire(blocking=False)
+        if acquired:
+            resources._gate.release()
+        assert not acquired
+        assert not task.done()
+    finally:
+        release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    assert finished.is_set()
+
+
 def test_stalled_ffmpeg_progress_can_be_cancelled():
     # A real idle child process reproduces the blocking stdout-read failure
     # without requiring FFmpeg or encoding a long video.

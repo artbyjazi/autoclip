@@ -266,3 +266,17 @@ class TestDisplayCleanup:
 
         assert path.exists()
         assert len(pysubs2.load(str(path), encoding="utf-8").events) > 0
+
+    def test_manual_caption_edits_survive_export(self, tmp_path) -> None:
+        words = evenly_spaced(["the", "epic", "of", "JWST."])
+        style = captions.get_style("boxed")
+        groups = captions.display_groups(words, style, width=1080, height=1920, cleanup=False)
+        assert " ".join(group.text for group in groups) == "the epic of JWST."
+        subs = captions.build_ass(words, style, width=1080, height=1920, cleanup=False)
+        assert "epic" in " ".join(event.text for event in subs.events).lower()
+        path = captions.write_srt(tmp_path / "edited.srt", words, cleanup=False)
+        assert "the epic of JWST." in path.read_text(encoding="utf-8")
+
+    def test_glossary_cleanup_preserves_sentence_punctuation(self) -> None:
+        words = evenly_spaced(["JWST."])
+        assert captions.clean_display_words(words)[0].text == "JWST."

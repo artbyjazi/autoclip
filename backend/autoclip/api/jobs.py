@@ -13,6 +13,8 @@ from ..db import store
 from ..db.models import Job, new_id
 from ..jobs.events import broker
 from ..jobs.queue import queue
+from ..pipeline.captions import get_style
+from ..providers import PROVIDERS
 from .schemas import JobCreateIn, JobOut, JobSettingsIn
 
 log = logging.getLogger(__name__)
@@ -53,6 +55,12 @@ async def create_job(payload: JobCreateIn) -> JobOut:
         raise HTTPException(status_code=404, detail="Source not found.")
 
     settings = _apply_overrides(load_settings(), payload.settings)
+    if settings.active_provider not in PROVIDERS:
+        raise HTTPException(status_code=400, detail="Unknown AI provider.")
+    try:
+        get_style(settings.export.caption_style)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     if settings.clips.min_duration_s >= settings.clips.max_duration_s:
         raise HTTPException(
             status_code=400, detail="Minimum clip length must be below the maximum."
@@ -97,21 +105,17 @@ async def job_events(job_id: str, request: Request) -> EventSourceResponse:
         raise HTTPException(status_code=404, detail="Job not found.")
 
     async def stream():
-        # Send the current state immediately: a client connecting mid-job (or
-        # reconnecting) must not wait for the next progress tick to render.
-        current = await asyncio.to_thread(store.get_job, job_id)
-        if current is not None:
-            yield {
-                "event": "snapshot",
-                "data": JobOut.of(current).model_dump_json(),
-            }
-            if current.status in ("done", "failed", "cancelled"):
-                return
-
-        async for event in broker.subscribe(job_id):
-            if await request.is_disconnected():
-                break
-            yield {"event": event.type, "data": event.to_sse().split("data: ", 1)[-1].strip()}
+        async with broker.listen(job_id) as subscription:
+            source = await asyncio.to_thread(store.get_source, job.source_id)
+            current = await asyncio.to_thread(store.get_job, job_id)
+            if current is not None:
+                yield {"event": "snapshot", "data": JobOut.of(current, source).model_dump_json()}
+                if current.status in ("done", "failed", "cancelled"):
+                    return
+            async for event in broker.events(subscription, job_id):
+                if await request.is_disconnected():
+                    break
+                yield {"event": event.type, "data": event.to_sse().split("data: ", 1)[-1].strip()}
 
     return EventSourceResponse(stream())
 

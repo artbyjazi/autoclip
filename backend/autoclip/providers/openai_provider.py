@@ -124,7 +124,9 @@ class OpenAIProvider(LLMProvider):
 
 def _is_unsupported_parameter(exc: Exception) -> bool:
     lowered = str(exc).lower()
-    return "response_format" in lowered or "unsupported" in lowered or "unrecognized" in lowered
+    return "response_format" in lowered and any(
+        marker in lowered for marker in ("unsupported", "unrecognized", "not supported", "unknown")
+    )
 
 
 def _translate(exc: Exception, provider: str, model: str) -> ProviderError:
@@ -137,6 +139,8 @@ def _translate(exc: Exception, provider: str, model: str) -> ProviderError:
             provider=provider,
             hint="Re-add it with `autoclip config set-secret openai`.",
         )
+    if "insufficient_quota" in lowered or "billing" in lowered:
+        return ProviderError("The account has no remaining quota.", provider=provider)
     if "429" in lowered or "rate limit" in lowered:
         return ProviderError(
             "Rate limit reached.",

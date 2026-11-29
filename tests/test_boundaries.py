@@ -27,6 +27,12 @@ def transcript() -> Transcript:
 
 
 class TestSentenceSnapping:
+    @pytest.mark.parametrize("ending", ["है।", "है॥", "结束。", "تمام؟", "終わり！"])
+    def test_multilingual_sentence_end(self, ending):
+        transcript = Transcript(words=[Word(ending, 0, 1), Word("Next", 1, 2)])
+        assert transcript.words[0].ends_sentence
+        assert boundaries.snap_start_to_sentence(transcript, 1) == 1
+
     def test_start_snaps_to_the_first_word_of_a_sentence(self, transcript: Transcript) -> None:
         # Index 13 is mid-second-sentence; sentence starts are 0, 10, 20, ...
         assert boundaries.snap_start_to_sentence(transcript, 13) == 10
@@ -79,13 +85,9 @@ class TestRefine:
         assert transcript.words[result.end_word].ends_sentence
 
     def test_over_long_unpunctuated_range_is_dropped(self) -> None:
-        transcript = Transcript(
-            words=[Word(text=f"w{i}", start=i, end=i + 0.8) for i in range(50)]
-        )
+        transcript = Transcript(words=[Word(text=f"w{i}", start=i, end=i + 0.8) for i in range(50)])
 
-        result = boundaries.refine(
-            transcript, 0, 49, min_duration_s=5.0, max_duration_s=20.0
-        )
+        result = boundaries.refine(transcript, 0, 49, min_duration_s=5.0, max_duration_s=20.0)
 
         assert result is None
 
@@ -123,6 +125,17 @@ class TestRefine:
 
 
 class TestSilenceAlignment:
+    def test_padding_never_includes_the_next_spoken_word(self, transcript):
+        result = boundaries.refine(transcript, 0, 39, min_duration_s=5, max_duration_s=25)
+        assert result is not None
+        assert result.end_s <= transcript.words[result.end_word + 1].start
+
+    def test_ceiling_removes_padding_without_cutting_selected_speech(self, transcript):
+        result = boundaries.refine(transcript, 0, 39, min_duration_s=5, max_duration_s=19.9)
+        assert result is not None
+        assert result.end_s >= transcript.words[result.end_word].end
+        assert result.duration_s <= 19.9
+
     def test_start_lands_inside_a_nearby_silence(self) -> None:
         # Speech begins at 10.0; silence runs 9.4-10.0.
         silences = [Silence(start=9.4, end=10.0)]

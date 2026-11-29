@@ -35,6 +35,7 @@ export function ClipPlayer({
   style,
   ratio,
   cropPath,
+  captionGroups,
 }: {
   src: string
   startS: number
@@ -43,6 +44,7 @@ export function ClipPlayer({
   style: CaptionStyle | undefined
   ratio: string
   cropPath?: CropPath | null
+  captionGroups?: Word[][]
 }) {
   const video = useRef<HTMLVideoElement>(null)
   const [playing, setPlaying] = useState(false)
@@ -155,7 +157,7 @@ export function ClipPlayer({
           controls={nativeControls}
         />
 
-        <CaptionOverlay words={words} time={time} style={style} />
+        <CaptionOverlay words={words} time={time} style={style} captionGroups={captionGroups} />
 
         {!playing && (
           <div className="pointer-events-none absolute inset-0 grid place-items-center">
@@ -454,14 +456,16 @@ function CaptionOverlay({
   words,
   time,
   style,
+  captionGroups,
 }: {
   words: Word[]
   time: number
   style: CaptionStyle | undefined
+  captionGroups?: Word[][]
 }) {
   if (!style || words.length === 0) return null
 
-  const groups = groupWords(words, style.preview.maxWords)
+  const groups = captionGroups ?? groupWords(words, style.preview.maxWords)
   const active = groups.find((group) => time >= group[0].start && time <= group[group.length - 1].end)
   if (!active) return null
 

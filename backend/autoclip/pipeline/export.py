@@ -59,6 +59,7 @@ class ExportRequest:
     style: CaptionStyle
     ratio: str = "9:16"
     burn_captions: bool = True
+    words_are_edited: bool = False
 
     @property
     def duration_s(self) -> float:
@@ -267,6 +268,7 @@ def request_fingerprint(request: ExportRequest, settings: ExportSettings) -> str
         "style": asdict(request.style),
         "ratio": request.ratio,
         "burn_captions": request.burn_captions,
+        "words_are_edited": request.words_are_edited,
         "settings": settings.model_dump(),
     }
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
@@ -319,6 +321,7 @@ def _export_clip(
             width=out_w,
             height=out_h,
             time_offset_s=request.start_s,
+            cleanup=not request.words_are_edited,
         )
         render_cwd, subtitle_name, fonts_name = ffmpeg.relative_filter_workspace(
             ass_path, captions_module.FONT_DIR
@@ -385,6 +388,7 @@ def _export_clip(
             request.destination.with_suffix(".srt"),
             request.words,
             time_offset_s=request.start_s,
+            cleanup=not request.words_are_edited,
         )
 
     temporary_output.replace(request.destination)

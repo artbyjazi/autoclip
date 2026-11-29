@@ -66,9 +66,15 @@ class WhisperSettings(BaseModel):
 
 
 class ClipSettings(BaseModel):
-    min_duration_s: float = 15.0
-    max_duration_s: float = 35.0
-    max_clips: int = 10
+    min_duration_s: float = Field(default=15.0, gt=0, allow_inf_nan=False)
+    max_duration_s: float = Field(default=35.0, gt=0, allow_inf_nan=False)
+    max_clips: int = Field(default=10, ge=1, le=50)
+
+    @model_validator(mode="after")
+    def _duration_range(self) -> ClipSettings:
+        if self.min_duration_s >= self.max_duration_s:
+            raise ValueError("Minimum clip length must be below the maximum.")
+        return self
 
 
 class IngestSettings(BaseModel):

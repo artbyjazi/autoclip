@@ -25,11 +25,42 @@ export function Review() {
   const [styles, setStyles] = useState<CaptionStyle[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [words, setWords] = useState<Word[]>([])
+  const [captionGroups, setCaptionGroups] = useState<Word[][] | undefined>()
   const [cropPath, setCropPath] = useState<CropPath | null>(null)
   const [wordsDirty, setWordsDirty] = useState(false)
   const [savingWords, setSavingWords] = useState(false)
   const [exporting, setExporting] = useState<Set<string>>(new Set())
   const [error, setError] = useState<Error | null>(null)
+
+  useEffect(() => {
+    if (!wordsDirty) return
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [wordsDirty])
+
+  const requireSavedWords = () => {
+    if (!wordsDirty && !savingWords) return true
+    setError(new Error('Save or discard caption edits before switching clips, trimming, or exporting.'))
+    return false
+  }
+
+  const discardWords = async () => {
+    if (!selected || savingWords) return
+    setSavingWords(true)
+    try {
+      setWords(await api.getClipWords(selected.id))
+      setWordsDirty(false)
+      setError(null)
+    } catch (err) {
+      setError(err as Error)
+    } finally {
+      setSavingWords(false)
+    }
+  }
 
   useEffect(() => {
     if (!jobId) return
@@ -77,6 +108,17 @@ export function Review() {
     setClips((current) => current.map((clip) => (clip.id === updated.id ? updated : clip)))
   }, [])
 
+  useEffect(() => {
+    let cancelled = false
+    setCaptionGroups(undefined)
+    if (!selected || wordsDirty || savingWords) return
+    void api.getCaptionPlan(selected.id).then((plan) => {
+      if (!cancelled) setCaptionGroups(plan.groups)
+    }).catch(() => undefined)
+    return () => { cancelled = true }
+  }, [selected?.id, selected?.start_s, selected?.end_s, selected?.ratio,
+      selected?.caption_style, wordsDirty, savingWords])
+
   const setStatus = async (clip: Clip, status: Clip['status']) => {
     try {
       patchClip(await api.patchClip(clip.id, { status }))
@@ -86,7 +128,7 @@ export function Review() {
   }
 
   const commitTrim = async (start: number, end: number) => {
-    if (!selected) return
+    if (!selected || !requireSavedWords()) return
     try {
       patchClip(await api.patchClip(selected.id, { start_s: start, end_s: end }))
     } catch (err) {
@@ -100,6 +142,7 @@ export function Review() {
     try {
       patchClip(await api.patchCaptions(selected.id, { words }))
       setWordsDirty(false)
+      setError(null)
     } catch (err) {
       setError(err as Error)
     } finally {
@@ -124,6 +167,7 @@ export function Review() {
   }
 
   const exportClip = async (clip: Clip) => {
+    if (!requireSavedWords()) return
     setExporting((current) => new Set(current).add(clip.id))
     setError(null)
     try {
@@ -162,7 +206,8 @@ export function Review() {
     <div className="pt-10">
       <div className="flex flex-wrap items-baseline justify-between gap-4 border-b border-ink-800 pb-5">
         <div className="min-w-0">
-          <Link to="/" className="eyebrow transition-colors hover:text-sodium-500">
+          <Link to="/" onClick={(event) => { if (!requireSavedWords()) event.preventDefault() }}
+            className="eyebrow transition-colors hover:text-sodium-500">
             ← All jobs
           </Link>
           <h1 className="mt-2 max-w-2xl truncate font-display text-[clamp(1.5rem,3vw,2.25rem)] leading-tight text-ink-100">
@@ -174,7 +219,8 @@ export function Review() {
           <span className="numeric text-xs text-ink-500">
             {clips.length} clips · {keptCount} kept
           </span>
-          <button onClick={exportKept} disabled={keptCount === 0} className="btn btn-primary">
+          <button onClick={exportKept} disabled={keptCount === 0 || wordsDirty || savingWords}
+            className="btn btn-primary">
             Export kept
           </button>
         </div>
@@ -200,7 +246,7 @@ export function Review() {
                     clip={clip}
                     index={index}
                     selected={clip.id === selectedId}
-                    onSelect={() => setSelectedId(clip.id)}
+                    onSelect={() => { if (requireSavedWords()) setSelectedId(clip.id) }}
                     onKeep={() =>
                       setStatus(clip, clip.status === 'kept' ? 'candidate' : 'kept')
                     }
@@ -225,6 +271,7 @@ export function Review() {
                   style={activeStyle}
                   ratio={selected.ratio}
                   cropPath={cropPath}
+                  captionGroups={captionGroups}
                 />
                 <TrimBar
                   words={words}
@@ -255,6 +302,7 @@ export function Review() {
                 </div>
 
                 <CaptionEditor
+                    onDiscard={discardWords}
                   words={words}
                   onChange={(next) => {
                     setWords(next)
@@ -309,7 +357,7 @@ export function Review() {
                 <div className="border-t border-ink-800 pt-6">
                   <button
                     onClick={() => exportClip(selected)}
-                    disabled={exporting.has(selected.id)}
+                    disabled={exporting.has(selected.id) || wordsDirty || savingWords}
                     className="btn btn-primary w-full"
                   >
                     {exporting.has(selected.id) ? 'Rendering…' : 'Export this clip'}

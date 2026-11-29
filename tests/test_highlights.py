@@ -3,12 +3,152 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from autoclip.pipeline import boundaries, captions, highlights
 from autoclip.pipeline.transcript import Segment, Transcript, Word
 from autoclip.providers import ClipCandidate, DetectionConfig
+from autoclip.providers.base import render_window_prompt
+
+
+@pytest.mark.parametrize("start,end", [(60, 106), (292, 341)])
+def test_actual_llama_bad_ranges_cannot_survive_even_with_corrected_hooks(start, end):
+    transcript = Transcript.load(Path(__file__).parent / "fixtures" / "jwst_editorial.json")
+    candidate = ClipCandidate(
+        start_word_index=start,
+        end_word_index=end,
+        hook=transcript.text_between(start, start + 5),
+        score=100,
+    )
+    assert (
+        highlights.build_clips(
+            transcript,
+            [candidate],
+            DetectionConfig(min_duration_s=20, max_duration_s=60),
+            job_id="test",
+        )
+        == []
+    )
+
+
+def test_complete_jwst_explanation_is_preserved():
+    transcript = Transcript.load(Path(__file__).parent / "fixtures" / "jwst_editorial.json")
+    candidate = ClipCandidate(
+        start_word_index=90,
+        end_word_index=140,
+        hook="in order to see",
+        score=90,
+    )
+    clips = highlights.build_clips(transcript, [candidate], DetectionConfig(), job_id="test")
+    assert len(clips) == 1
+    assert clips[0].start_word == 90
+    assert clips[0].end_word == 140
+
+
+def test_unverifiable_hook_is_rejected_regardless_of_score():
+    transcript = jwst_boundary_excerpt()
+    candidate = ClipCandidate(
+        start_word_index=0, end_word_index=50, hook="Invented hook", score=100
+    )
+    decisions = []
+    assert (
+        highlights.build_clips(
+            transcript, [candidate], DetectionConfig(), job_id="test", decisions=decisions
+        )
+        == []
+    )
+    assert decisions[0]["status"] == "unverifiable_hook"
+
+
+def test_complete_sentences_separated_by_long_silence_are_not_one_clip():
+    transcript = Transcript(
+        words=[
+            Word("Opening", 0, 1),
+            Word("today.", 1, 8),
+            Word("Another", 21, 22),
+            Word("thought.", 22, 30),
+        ]
+    )
+    candidate = ClipCandidate(start_word_index=0, end_word_index=3, hook="Opening today", score=100)
+    decisions = []
+    assert (
+        highlights.build_clips(
+            transcript, [candidate], DetectionConfig(), job_id="test", decisions=decisions
+        )
+        == []
+    )
+    assert decisions[0]["status"] == "excessive_internal_silence"
+
+
+@pytest.mark.parametrize("opening", ["नमस्ते दुनिया", "Don’t stop", "cafe\u0301 now", "नमस्ते world"])
+def test_exact_multilingual_hook_matches_original_words(opening):
+    transcript = Transcript(words=[Word(opening, 0, 1), Word("Next.", 1, 2)])
+    assert highlights._hook_status(transcript, opening, 0, 1) == "match"
+
+
+def test_valid_hook_survives_context_added_by_sentence_snap():
+    transcript = jwst_boundary_excerpt()
+    candidate = ClipCandidate(
+        start_word_index=14,
+        end_word_index=50,
+        hook="Bang",
+        score=95,
+    )
+    clips = highlights.build_clips(transcript, [candidate], DetectionConfig(), job_id="test")
+    assert len(clips) == 1
+    assert clips[0].start_word == 0
+    assert clips[0].hook.startswith("in order to see")
+
+
+def test_invalid_high_score_does_not_discard_overlapping_valid_candidate():
+    transcript = jwst_boundary_excerpt()
+    invalid = ClipCandidate(start_word_index=14, end_word_index=50, hook="we need", score=99)
+    valid = ClipCandidate(start_word_index=0, end_word_index=50, hook="in order", score=90)
+    decisions = []
+    clips = highlights.build_clips(
+        transcript, [invalid, valid], DetectionConfig(), job_id="test", decisions=decisions
+    )
+    assert len(clips) == 1
+    assert clips[0].start_word == 0
+    assert decisions[0]["status"] == "shifted_hook"
+    assert decisions[1]["status"] == "accepted"
+
+
+def test_prompt_contains_measured_times_and_actual_language():
+    transcript = jwst_boundary_excerpt()
+    transcript.language = "hi"
+    window = highlights.build_windows(transcript)[0]
+    prompt = render_window_prompt(window, DetectionConfig(language="en"))
+    assert "55.47-56.13s" in prompt
+    assert "Transcript language: hi" in prompt
+    assert "last word's end minus the first word's start" in prompt
+
+
+def test_word_budget_windows_cover_dense_speech_with_bounded_overlap():
+    transcript = Transcript(words=[Word(f"word{i}", i * 0.1, i * 0.1 + 0.1) for i in range(1000)])
+    windows = highlights.build_windows(transcript, window_s=120, overlap_s=20, max_words=120)
+    assert all(window.word_count <= 120 for window in windows)
+    assert windows[0].first_word == 0
+    assert windows[-1].last_word == 999
+    assert len(windows) < 20
+    assert all(
+        right.first_word <= left.last_word
+        for left, right in zip(windows, windows[1:], strict=False)
+    )
+
+
+def test_quality_warnings_are_observations_not_a_rejection():
+    transcript = Transcript(words=[Word("हाँ", i, i + 0.5) for i in range(5)])
+    original = transcript.to_dict()
+    assert any("consecutively" in warning for warning in transcript.quality_warnings())
+    assert transcript.to_dict() == original
+
+
+def test_shifted_hindi_hook_is_still_detected():
+    transcript = Transcript(words=[Word("पहले", 0, 1), Word("नमस्ते दुनिया", 1, 2)])
+    assert highlights._hook_status(transcript, "नमस्ते दुनिया", 0, 1) == "shifted"
 
 
 async def test_provider_failure_is_preserved(tmp_path) -> None:

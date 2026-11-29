@@ -18,11 +18,11 @@ from typing import Any
 
 #: A word ending in one of these closes a sentence, which is where we prefer to
 #: place clip boundaries.
-SENTENCE_END = re.compile(r"[.!?…]+[\"'”’)\]]*$")
+SENTENCE_END = re.compile(r"[.!?…।॥。！？؟]+[\"'”’)\]»」』]*$")
 
 #: Mid-sentence breaks — usable as fallback boundaries when no sentence end is
 #: near enough.
-CLAUSE_END = re.compile(r"[,;:—–]+[\"'”’)\]]*$")
+CLAUSE_END = re.compile(r"[,;:—–،؛，、]+[\"'”’)\]»」』]*$")
 
 
 @dataclass
@@ -54,7 +54,7 @@ class Segment:
     text: str
     start: float
     end: float
-    #: Index range into :attr:`Transcript.words`, half-open.
+    #: Index range into :attr:`Transcript.words`, inclusive.
     first_word: int = 0
     last_word: int = 0
     speaker: str | None = None
@@ -149,6 +149,33 @@ class Transcript:
     def sentence_end_indices(self) -> list[int]:
         """Indices of words that close a sentence."""
         return [i for i, w in enumerate(self.words) if w.ends_sentence]
+
+    def quality_warnings(self) -> list[str]:
+        """Report observable ASR symptoms; these are not accuracy estimates."""
+        from .text import normalised_tokens
+
+        warnings: list[str] = []
+        tokens = [normalised_tokens(word.text) for word in self.words]
+        if any("\ufffd" in word.text for word in self.words):
+            warnings.append("Transcript contains replacement characters; review text quality.")
+        run = 0
+        longest = 0
+        previous = None
+        for token in tokens:
+            run = run + 1 if token and token == previous else 1
+            longest = max(longest, run)
+            previous = token
+        if longest >= 4:
+            warnings.append(
+                f"Transcript repeats the same word up to {longest} times consecutively; "
+                "this may be speech, laughter or an ASR hallucination."
+            )
+        long_words = sum(word.duration > 3.0 for word in self.words)
+        if long_words:
+            warnings.append(f"{long_words} timing tokens exceed 3 seconds; check word alignment.")
+        if len(self.words) >= 20 and not self.sentence_end_indices():
+            warnings.append("Transcript has no sentence punctuation; boundaries are uncertain.")
+        return warnings
 
     def pause_before(self, index: int) -> float:
         """Silence in seconds between word ``index - 1`` and word ``index``."""

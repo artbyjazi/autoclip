@@ -45,6 +45,21 @@ def source() -> Source:
 
 
 class TestHealthAndSystem:
+    def test_spa_cannot_serve_files_outside_static_root(self, tmp_path, monkeypatch):
+        directory = tmp_path / "static"
+        directory.mkdir()
+        (directory / "assets").mkdir()
+        (directory / "index.html").write_text("app", encoding="utf-8")
+        (tmp_path / "private.txt").write_text("must not be served", encoding="utf-8")
+        monkeypatch.setattr(app_module, "static_dir", lambda: directory)
+        monkeypatch.setenv(app_module.ENV_NO_WORKER, "1")
+        with TestClient(create_app()) as test_client:
+            response = test_client.get("/%2e%2e%5cprivate.txt")
+            assert "must not be served" not in response.text
+            assert response.status_code in (200, 404)
+            if sys.platform == "win32":
+                assert response.status_code == 404
+
     def test_health(self, client: TestClient) -> None:
         response = client.get("/api/health")
 
@@ -435,6 +450,32 @@ class TestClips:
 
 
 class TestProviderStatus:
+    def test_invalid_provider_update_does_not_corrupt_saved_settings(self, client):
+        before = client.get("/api/settings").json()
+        response = client.put(
+            "/api/settings",
+            json={
+                "whisper": {"model": "large-v3"},
+                "providers": {"openai": {"model": None}},
+            },
+        )
+        assert response.status_code == 400
+        after = client.get("/api/settings")
+        assert after.status_code == 200
+        assert after.json()["whisper"] == before["whisper"]
+        assert after.json()["providers"] == before["providers"]
+
+    @pytest.mark.parametrize(
+        "clips",
+        [
+            {"min_duration_s": -10, "max_duration_s": -5},
+            {"max_clips": 0},
+            {"max_clips": -1},
+        ],
+    )
+    def test_invalid_clip_settings_are_rejected(self, client, clips):
+        assert client.put("/api/settings", json={"clips": clips}).status_code == 400
+
     def test_reports_every_provider(self, client: TestClient, fake_keyring) -> None:
         statuses = client.get("/api/providers/status").json()
 

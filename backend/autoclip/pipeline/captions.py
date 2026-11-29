@@ -222,9 +222,13 @@ def group_words(
     for index, word in enumerate(words):
         if current:
             gap = word.start - current[-1].end
-            too_wide = max_width_px is not None and _estimated_text_width(
-                [*current, word], font_size_px=font_size_px, all_caps=all_caps
-            ) > max_width_px
+            too_wide = (
+                max_width_px is not None
+                and _estimated_text_width(
+                    [*current, word], font_size_px=font_size_px, all_caps=all_caps
+                )
+                > max_width_px
+            )
             if gap > max_gap_s or len(current) >= max_words or too_wide:
                 groups.append(CaptionGroup(words=current))
                 current = []
@@ -291,11 +295,11 @@ def clean_display_words(words: list[Word]) -> list[Word]:
 
         text = word.text.strip()
         if token == "jwst":
-            text = "JWST"
+            text = re.sub(r"[\w']+", "JWST", text, count=1)
         elif token == "epic" and following[:2] == ["of", "galaxy"]:
-            text = "epoch"
+            text = re.sub(r"[\w']+", "epoch", text, count=1)
         elif token == "sights" and following[:3] == ["of", "new", "stars"]:
-            text = "sites"
+            text = re.sub(r"[\w']+", "sites", text, count=1)
 
         # Whisper missed the stop in the reviewed JWST phrase, producing the
         # nonsensical "Big Bang part of space" caption.
@@ -319,6 +323,17 @@ def clean_display_words(words: list[Word]) -> list[Word]:
 STYLE_NAME = "AutoClip"
 
 
+def display_groups(words, style, *, width, height, cleanup=True):
+    """Shared display plan for review and export; manual edits are authoritative."""
+    return group_words(
+        clean_display_words(words) if cleanup else words,
+        max_words=style.max_words,
+        max_width_px=width * style.max_line_width_ratio,
+        font_size_px=height * style.size_ratio * max(1.0, style.scale_percent / 100),
+        all_caps=style.all_caps,
+    )
+
+
 def build_ass(
     words: list[Word],
     style: CaptionStyle,
@@ -326,6 +341,7 @@ def build_ass(
     width: int,
     height: int,
     time_offset_s: float = 0.0,
+    cleanup: bool = True,
 ) -> pysubs2.SSAFile:
     """Build an ASS subtitle file for a clip.
 
@@ -344,15 +360,7 @@ def build_ass(
     scale = height / REFERENCE_HEIGHT
     subs.styles[STYLE_NAME] = _build_ass_style(style, height=height, scale=scale)
 
-    display_words = clean_display_words(words)
-    font_size_px = height * style.size_ratio
-    groups = group_words(
-        display_words,
-        max_words=style.max_words,
-        max_width_px=width * style.max_line_width_ratio,
-        font_size_px=font_size_px * max(1.0, style.scale_percent / 100),
-        all_caps=style.all_caps,
-    )
+    groups = display_groups(words, style, width=width, height=height, cleanup=cleanup)
 
     for group in groups:
         if style.animation == "karaoke":
@@ -461,18 +469,21 @@ def write_ass(
     width: int,
     height: int,
     time_offset_s: float = 0.0,
+    cleanup: bool = True,
 ) -> Path:
     """Render captions to an .ass file and return its path."""
-    subs = build_ass(words, style, width=width, height=height, time_offset_s=time_offset_s)
+    subs = build_ass(
+        words, style, width=width, height=height, time_offset_s=time_offset_s, cleanup=cleanup
+    )
     path.parent.mkdir(parents=True, exist_ok=True)
     subs.save(str(path), encoding="utf-8")
     return path
 
 
-def write_srt(path: Path, words: list[Word], *, time_offset_s: float = 0.0) -> Path:
+def write_srt(path: Path, words: list[Word], *, time_offset_s: float = 0.0, cleanup=True) -> Path:
     """Write a plain .srt sidecar — for platforms that want an upload-time file."""
     subs = pysubs2.SSAFile()
-    for group in group_words(clean_display_words(words), max_words=8):
+    for group in group_words(clean_display_words(words) if cleanup else words, max_words=8):
         subs.events.append(
             pysubs2.SSAEvent(
                 start=pysubs2.make_time(s=max(0.0, group.start - time_offset_s)),

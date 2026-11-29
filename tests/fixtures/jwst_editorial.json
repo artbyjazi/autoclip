@@ -1,0 +1,3153 @@
+{
+  "language": "en",
+  "model": "small",
+  "source": "whisper",
+  "words": [
+    {
+      "text": "Well",
+      "start": 22.83,
+      "end": 23.33,
+      "speaker": null
+    },
+    {
+      "text": "our",
+      "start": 23.33,
+      "end": 23.69,
+      "speaker": null
+    },
+    {
+      "text": "eyes",
+      "start": 23.69,
+      "end": 24.37,
+      "speaker": null
+    },
+    {
+      "text": "only",
+      "start": 24.37,
+      "end": 25.07,
+      "speaker": null
+    },
+    {
+      "text": "see",
+      "start": 25.07,
+      "end": 25.45,
+      "speaker": null
+    },
+    {
+      "text": "a",
+      "start": 25.45,
+      "end": 25.71,
+      "speaker": null
+    },
+    {
+      "text": "tiny",
+      "start": 25.71,
+      "end": 26.29,
+      "speaker": null
+    },
+    {
+      "text": "part",
+      "start": 26.29,
+      "end": 26.71,
+      "speaker": null
+    },
+    {
+      "text": "of",
+      "start": 26.71,
+      "end": 26.97,
+      "speaker": null
+    },
+    {
+      "text": "light",
+      "start": 26.97,
+      "end": 27.23,
+      "speaker": null
+    },
+    {
+      "text": "so",
+      "start": 27.23,
+      "end": 27.85,
+      "speaker": null
+    },
+    {
+      "text": "the",
+      "start": 27.85,
+      "end": 27.99,
+      "speaker": null
+    },
+    {
+      "text": "universe",
+      "start": 27.99,
+      "end": 28.45,
+      "speaker": null
+    },
+    {
+      "text": "is",
+      "start": 28.45,
+      "end": 28.81,
+      "speaker": null
+    },
+    {
+      "text": "filled",
+      "start": 28.81,
+      "end": 29.17,
+      "speaker": null
+    },
+    {
+      "text": "with",
+      "start": 29.17,
+      "end": 29.39,
+      "speaker": null
+    },
+    {
+      "text": "light",
+      "start": 29.39,
+      "end": 29.67,
+      "speaker": null
+    },
+    {
+      "text": "that's",
+      "start": 29.67,
+      "end": 30.17,
+      "speaker": null
+    },
+    {
+      "text": "redder",
+      "start": 30.17,
+      "end": 30.59,
+      "speaker": null
+    },
+    {
+      "text": "and",
+      "start": 30.59,
+      "end": 30.83,
+      "speaker": null
+    },
+    {
+      "text": "bluer",
+      "start": 30.83,
+      "end": 31.37,
+      "speaker": null
+    },
+    {
+      "text": "than",
+      "start": 31.37,
+      "end": 31.69,
+      "speaker": null
+    },
+    {
+      "text": "what",
+      "start": 31.69,
+      "end": 31.95,
+      "speaker": null
+    },
+    {
+      "text": "our",
+      "start": 31.95,
+      "end": 32.17,
+      "speaker": null
+    },
+    {
+      "text": "eyes",
+      "start": 32.17,
+      "end": 32.57,
+      "speaker": null
+    },
+    {
+      "text": "can",
+      "start": 32.57,
+      "end": 32.79,
+      "speaker": null
+    },
+    {
+      "text": "see",
+      "start": 32.79,
+      "end": 33.11,
+      "speaker": null
+    },
+    {
+      "text": "and",
+      "start": 33.11,
+      "end": 33.79,
+      "speaker": null
+    },
+    {
+      "text": "cosmic",
+      "start": 33.79,
+      "end": 34.23,
+      "speaker": null
+    },
+    {
+      "text": "objects",
+      "start": 34.23,
+      "end": 34.83,
+      "speaker": null
+    },
+    {
+      "text": "emit",
+      "start": 34.83,
+      "end": 35.27,
+      "speaker": null
+    },
+    {
+      "text": "all",
+      "start": 35.27,
+      "end": 35.89,
+      "speaker": null
+    },
+    {
+      "text": "kinds",
+      "start": 35.89,
+      "end": 36.13,
+      "speaker": null
+    },
+    {
+      "text": "of",
+      "start": 36.13,
+      "end": 36.27,
+      "speaker": null
+    },
+    {
+      "text": "light",
+      "start": 36.27,
+      "end": 36.49,
+      "speaker": null
+    },
+    {
+      "text": "and",
+      "start": 36.49,
+      "end": 36.97,
+      "speaker": null
+    },
+    {
+      "text": "so",
+      "start": 36.97,
+      "end": 37.11,
+      "speaker": null
+    },
+    {
+      "text": "we",
+      "start": 37.11,
+      "end": 37.23,
+      "speaker": null
+    },
+    {
+      "text": "build",
+      "start": 37.23,
+      "end": 37.59,
+      "speaker": null
+    },
+    {
+      "text": "different",
+      "start": 37.59,
+      "end": 38.09,
+      "speaker": null
+    },
+    {
+      "text": "types",
+      "start": 38.09,
+      "end": 38.51,
+      "speaker": null
+    },
+    {
+      "text": "of",
+      "start": 38.51,
+      "end": 38.69,
+      "speaker": null
+    },
+    {
+      "text": "telescopes",
+      "start": 38.69,
+      "end": 39.25,
+      "speaker": null
+    },
+    {
+      "text": "to",
+      "start": 39.25,
+      "end": 39.67,
+      "speaker": null
+    },
+    {
+      "text": "be",
+      "start": 39.67,
+      "end": 39.87,
+      "speaker": null
+    },
+    {
+      "text": "able",
+      "start": 39.87,
+      "end": 40.25,
+      "speaker": null
+    },
+    {
+      "text": "to",
+      "start": 40.25,
+      "end": 40.59,
+      "speaker": null
+    },
+    {
+      "text": "see",
+      "start": 40.59,
+      "end": 41.19,
+      "speaker": null
+    },
+    {
+      "text": "these",
+      "start": 41.19,
+      "end": 41.45,
+      "speaker": null
+    },
+    {
+      "text": "different",
+      "start": 41.45,
+      "end": 41.87,
+      "speaker": null
+    },
+    {
+      "text": "types",
+      "start": 41.87,
+      "end": 42.17,
+      "speaker": null
+    },
+    {
+      "text": "of",
+      "start": 42.17,
+      "end": 42.33,
+      "speaker": null
+    },
+    {
+      "text": "light",
+      "start": 42.33,
+      "end": 42.59,
+      "speaker": null
+    },
+    {
+      "text": "and",
+      "start": 42.59,
+      "end": 43.39,
+      "speaker": null
+    },
+    {
+      "text": "JWST",
+      "start": 43.39,
+      "end": 44.27,
+      "speaker": null
+    },
+    {
+      "text": "is",
+      "start": 44.27,
+      "end": 44.75,
+      "speaker": null
+    },
+    {
+      "text": "an",
+      "start": 44.75,
+      "end": 44.91,
+      "speaker": null
+    },
+    {
+      "text": "infrared",
+      "start": 44.91,
+      "end": 45.49,
+      "speaker": null
+    },
+    {
+      "text": "telescope",
+      "start": 45.49,
+      "end": 46.05,
+      "speaker": null
+    },
+    {
+      "text": "it",
+      "start": 46.05,
+      "end": 46.37,
+      "speaker": null
+    },
+    {
+      "text": "sees",
+      "start": 46.37,
+      "end": 46.67,
+      "speaker": null
+    },
+    {
+      "text": "the",
+      "start": 46.67,
+      "end": 46.95,
+      "speaker": null
+    },
+    {
+      "text": "universe",
+      "start": 46.95,
+      "end": 47.25,
+      "speaker": null
+    },
+    {
+      "text": "in",
+      "start": 47.25,
+      "end": 47.59,
+      "speaker": null
+    },
+    {
+      "text": "light",
+      "start": 47.59,
+      "end": 47.83,
+      "speaker": null
+    },
+    {
+      "text": "that's",
+      "start": 47.83,
+      "end": 48.09,
+      "speaker": null
+    },
+    {
+      "text": "a",
+      "start": 48.09,
+      "end": 48.15,
+      "speaker": null
+    },
+    {
+      "text": "little",
+      "start": 48.15,
+      "end": 48.35,
+      "speaker": null
+    },
+    {
+      "text": "bit",
+      "start": 48.35,
+      "end": 48.55,
+      "speaker": null
+    },
+    {
+      "text": "more",
+      "start": 48.55,
+      "end": 48.71,
+      "speaker": null
+    },
+    {
+      "text": "red",
+      "start": 48.71,
+      "end": 49.01,
+      "speaker": null
+    },
+    {
+      "text": "than",
+      "start": 49.01,
+      "end": 49.19,
+      "speaker": null
+    },
+    {
+      "text": "what",
+      "start": 49.19,
+      "end": 49.35,
+      "speaker": null
+    },
+    {
+      "text": "our",
+      "start": 49.35,
+      "end": 49.47,
+      "speaker": null
+    },
+    {
+      "text": "own",
+      "start": 49.47,
+      "end": 49.71,
+      "speaker": null
+    },
+    {
+      "text": "eyes",
+      "start": 49.71,
+      "end": 50.01,
+      "speaker": null
+    },
+    {
+      "text": "can",
+      "start": 50.01,
+      "end": 50.29,
+      "speaker": null
+    },
+    {
+      "text": "see",
+      "start": 50.29,
+      "end": 50.75,
+      "speaker": null
+    },
+    {
+      "text": "and",
+      "start": 50.75,
+      "end": 51.45,
+      "speaker": null
+    },
+    {
+      "text": "this",
+      "start": 51.45,
+      "end": 51.89,
+      "speaker": null
+    },
+    {
+      "text": "allows",
+      "start": 51.89,
+      "end": 52.41,
+      "speaker": null
+    },
+    {
+      "text": "us",
+      "start": 52.41,
+      "end": 52.63,
+      "speaker": null
+    },
+    {
+      "text": "to",
+      "start": 52.63,
+      "end": 52.75,
+      "speaker": null
+    },
+    {
+      "text": "do",
+      "start": 52.75,
+      "end": 52.85,
+      "speaker": null
+    },
+    {
+      "text": "some",
+      "start": 52.85,
+      "end": 53.01,
+      "speaker": null
+    },
+    {
+      "text": "really",
+      "start": 53.01,
+      "end": 53.25,
+      "speaker": null
+    },
+    {
+      "text": "incredible",
+      "start": 53.25,
+      "end": 53.69,
+      "speaker": null
+    },
+    {
+      "text": "things",
+      "start": 53.69,
+      "end": 54.17,
+      "speaker": null
+    },
+    {
+      "text": "in",
+      "start": 54.17,
+      "end": 54.79,
+      "speaker": null
+    },
+    {
+      "text": "particular",
+      "start": 54.79,
+      "end": 55.47,
+      "speaker": null
+    },
+    {
+      "text": "in",
+      "start": 55.47,
+      "end": 56.13,
+      "speaker": null
+    },
+    {
+      "text": "order",
+      "start": 56.13,
+      "end": 56.39,
+      "speaker": null
+    },
+    {
+      "text": "to",
+      "start": 56.39,
+      "end": 56.55,
+      "speaker": null
+    },
+    {
+      "text": "see",
+      "start": 56.55,
+      "end": 56.69,
+      "speaker": null
+    },
+    {
+      "text": "the",
+      "start": 56.69,
+      "end": 56.85,
+      "speaker": null
+    },
+    {
+      "text": "very",
+      "start": 56.85,
+      "end": 57.07,
+      "speaker": null
+    },
+    {
+      "text": "first",
+      "start": 57.07,
+      "end": 57.61,
+      "speaker": null
+    },
+    {
+      "text": "galaxies",
+      "start": 57.61,
+      "end": 58.23,
+      "speaker": null
+    },
+    {
+      "text": "that",
+      "start": 58.23,
+      "end": 58.53,
+      "speaker": null
+    },
+    {
+      "text": "were",
+      "start": 58.53,
+      "end": 58.63,
+      "speaker": null
+    },
+    {
+      "text": "formed",
+      "start": 58.63,
+      "end": 58.95,
+      "speaker": null
+    },
+    {
+      "text": "after",
+      "start": 58.95,
+      "end": 59.49,
+      "speaker": null
+    },
+    {
+      "text": "the",
+      "start": 59.49,
+      "end": 59.67,
+      "speaker": null
+    },
+    {
+      "text": "Big",
+      "start": 59.67,
+      "end": 59.85,
+      "speaker": null
+    },
+    {
+      "text": "Bang",
+      "start": 59.85,
+      "end": 60.17,
+      "speaker": null
+    },
+    {
+      "text": "we",
+      "start": 60.17,
+      "end": 60.83,
+      "speaker": null
+    },
+    {
+      "text": "need",
+      "start": 60.83,
+      "end": 61.19,
+      "speaker": null
+    },
+    {
+      "text": "to",
+      "start": 61.19,
+      "end": 61.59,
+      "speaker": null
+    },
+    {
+      "text": "look",
+      "start": 61.59,
+      "end": 62.07,
+      "speaker": null
+    },
+    {
+      "text": "in",
+      "start": 62.07,
+      "end": 62.31,
+      "speaker": null
+    },
+    {
+      "text": "infrared",
+      "start": 62.31,
+      "end": 62.77,
+      "speaker": null
+    },
+    {
+      "text": "light",
+      "start": 62.77,
+      "end": 63.09,
+      "speaker": null
+    },
+    {
+      "text": "because",
+      "start": 63.09,
+      "end": 63.39,
+      "speaker": null
+    },
+    {
+      "text": "those",
+      "start": 63.39,
+      "end": 63.73,
+      "speaker": null
+    },
+    {
+      "text": "galaxies",
+      "start": 63.73,
+      "end": 64.27,
+      "speaker": null
+    },
+    {
+      "text": "we",
+      "start": 64.27,
+      "end": 64.55,
+      "speaker": null
+    },
+    {
+      "text": "can",
+      "start": 64.55,
+      "end": 64.67,
+      "speaker": null
+    },
+    {
+      "text": "only",
+      "start": 64.67,
+      "end": 65.03,
+      "speaker": null
+    },
+    {
+      "text": "see",
+      "start": 65.03,
+      "end": 65.25,
+      "speaker": null
+    },
+    {
+      "text": "them",
+      "start": 65.25,
+      "end": 65.49,
+      "speaker": null
+    },
+    {
+      "text": "in",
+      "start": 65.49,
+      "end": 65.75,
+      "speaker": null
+    },
+    {
+      "text": "the",
+      "start": 65.75,
+      "end": 65.87,
+      "speaker": null
+    },
+    {
+      "text": "infrared",
+      "start": 65.87,
+      "end": 66.31,
+      "speaker": null
+    },
+    {
+      "text": "part",
+      "start": 66.31,
+      "end": 66.63,
+      "speaker": null
+    },
+    {
+      "text": "of",
+      "start": 66.63,
+      "end": 66.75,
+      "speaker": null
+    },
+    {
+      "text": "the",
+      "start": 66.75,
+      "end": 66.87,
+      "speaker": null
+    },
+    {
+      "text": "spectrum",
+      "start": 66.87,
+      "end": 67.23,
+      "speaker": null
+    },
+    {
+      "text": "and",
+      "start": 67.23,
+      "end": 67.77,
+      "speaker": null
+    },
+    {
+      "text": "this",
+      "start": 67.77,
+      "end": 67.89,
+      "speaker": null
+    },
+    {
+      "text": "is",
+      "start": 67.89,
+      "end": 68.01,
+      "speaker": null
+    },
+    {
+      "text": "actually",
+      "start": 68.01,
+      "end": 68.31,
+      "speaker": null
+    },
+    {
+      "text": "exactly",
+      "start": 68.31,
+      "end": 68.95,
+      "speaker": null
+    },
+    {
+      "text": "what",
+      "start": 68.95,
+      "end": 69.47,
+      "speaker": null
+    },
+    {
+      "text": "JWST",
+      "start": 69.47,
+      "end": 70.31,
+      "speaker": null
+    },
+    {
+      "text": "was",
+      "start": 70.31,
+      "end": 70.65,
+      "speaker": null
+    },
+    {
+      "text": "designed",
+      "start": 70.65,
+      "end": 71.19,
+      "speaker": null
+    },
+    {
+      "text": "to",
+      "start": 71.19,
+      "end": 71.49,
+      "speaker": null
+    },
+    {
+      "text": "be",
+      "start": 71.49,
+      "end": 71.61,
+      "speaker": null
+    },
+    {
+      "text": "able",
+      "start": 71.61,
+      "end": 71.77,
+      "speaker": null
+    },
+    {
+      "text": "to",
+      "start": 71.77,
+      "end": 71.93,
+      "speaker": null
+    },
+    {
+      "text": "do.",
+      "start": 71.93,
+      "end": 72.19,
+      "speaker": null
+    },
+    {
+      "text": "Another",
+      "start": 72.65,
+      "end": 72.85,
+      "speaker": null
+    },
+    {
+      "text": "really",
+      "start": 72.85,
+      "end": 73.19,
+      "speaker": null
+    },
+    {
+      "text": "great",
+      "start": 73.19,
+      "end": 73.43,
+      "speaker": null
+    },
+    {
+      "text": "property",
+      "start": 73.43,
+      "end": 73.83,
+      "speaker": null
+    },
+    {
+      "text": "of",
+      "start": 73.83,
+      "end": 74.03,
+      "speaker": null
+    },
+    {
+      "text": "infrared",
+      "start": 74.03,
+      "end": 74.33,
+      "speaker": null
+    },
+    {
+      "text": "light",
+      "start": 74.33,
+      "end": 74.67,
+      "speaker": null
+    },
+    {
+      "text": "is",
+      "start": 74.67,
+      "end": 74.89,
+      "speaker": null
+    },
+    {
+      "text": "that",
+      "start": 74.89,
+      "end": 75.03,
+      "speaker": null
+    },
+    {
+      "text": "it",
+      "start": 75.03,
+      "end": 75.15,
+      "speaker": null
+    },
+    {
+      "text": "allows",
+      "start": 75.15,
+      "end": 75.63,
+      "speaker": null
+    },
+    {
+      "text": "us",
+      "start": 75.63,
+      "end": 75.93,
+      "speaker": null
+    },
+    {
+      "text": "to",
+      "start": 75.93,
+      "end": 76.15,
+      "speaker": null
+    },
+    {
+      "text": "peer",
+      "start": 76.15,
+      "end": 76.55,
+      "speaker": null
+    },
+    {
+      "text": "through",
+      "start": 76.55,
+      "end": 77.01,
+      "speaker": null
+    },
+    {
+      "text": "dust",
+      "start": 77.01,
+      "end": 77.51,
+      "speaker": null
+    },
+    {
+      "text": "and",
+      "start": 77.51,
+      "end": 78.03,
+      "speaker": null
+    },
+    {
+      "text": "literally",
+      "start": 78.03,
+      "end": 78.51,
+      "speaker": null
+    },
+    {
+      "text": "see",
+      "start": 78.51,
+      "end": 78.93,
+      "speaker": null
+    },
+    {
+      "text": "sights",
+      "start": 78.93,
+      "end": 79.31,
+      "speaker": null
+    },
+    {
+      "text": "of",
+      "start": 79.31,
+      "end": 79.65,
+      "speaker": null
+    },
+    {
+      "text": "new",
+      "start": 79.65,
+      "end": 79.97,
+      "speaker": null
+    },
+    {
+      "text": "stars",
+      "start": 79.97,
+      "end": 80.25,
+      "speaker": null
+    },
+    {
+      "text": "being",
+      "start": 80.25,
+      "end": 80.63,
+      "speaker": null
+    },
+    {
+      "text": "born",
+      "start": 80.63,
+      "end": 80.93,
+      "speaker": null
+    },
+    {
+      "text": "and",
+      "start": 80.93,
+      "end": 81.51,
+      "speaker": null
+    },
+    {
+      "text": "that's",
+      "start": 81.51,
+      "end": 81.81,
+      "speaker": null
+    },
+    {
+      "text": "exactly",
+      "start": 81.81,
+      "end": 82.21,
+      "speaker": null
+    },
+    {
+      "text": "what",
+      "start": 82.21,
+      "end": 82.41,
+      "speaker": null
+    },
+    {
+      "text": "we're",
+      "start": 82.41,
+      "end": 82.57,
+      "speaker": null
+    },
+    {
+      "text": "seeing",
+      "start": 82.57,
+      "end": 82.83,
+      "speaker": null
+    },
+    {
+      "text": "in",
+      "start": 82.83,
+      "end": 83.11,
+      "speaker": null
+    },
+    {
+      "text": "this",
+      "start": 83.11,
+      "end": 83.29,
+      "speaker": null
+    },
+    {
+      "text": "new",
+      "start": 83.29,
+      "end": 83.43,
+      "speaker": null
+    },
+    {
+      "text": "image",
+      "start": 83.43,
+      "end": 83.67,
+      "speaker": null
+    },
+    {
+      "text": "today.",
+      "start": 83.67,
+      "end": 83.91,
+      "speaker": null
+    },
+    {
+      "text": "So",
+      "start": 99.44,
+      "end": 99.92,
+      "speaker": null
+    },
+    {
+      "text": "there's",
+      "start": 99.92,
+      "end": 100.32,
+      "speaker": null
+    },
+    {
+      "text": "so",
+      "start": 100.32,
+      "end": 100.8,
+      "speaker": null
+    },
+    {
+      "text": "many",
+      "start": 100.8,
+      "end": 101.04,
+      "speaker": null
+    },
+    {
+      "text": "there",
+      "start": 101.04,
+      "end": 101.22,
+      "speaker": null
+    },
+    {
+      "text": "have",
+      "start": 101.22,
+      "end": 101.32,
+      "speaker": null
+    },
+    {
+      "text": "been",
+      "start": 101.32,
+      "end": 101.42,
+      "speaker": null
+    },
+    {
+      "text": "so",
+      "start": 101.42,
+      "end": 101.6,
+      "speaker": null
+    },
+    {
+      "text": "many",
+      "start": 101.6,
+      "end": 101.76,
+      "speaker": null
+    },
+    {
+      "text": "beautiful",
+      "start": 101.76,
+      "end": 102.08,
+      "speaker": null
+    },
+    {
+      "text": "images",
+      "start": 102.08,
+      "end": 102.52,
+      "speaker": null
+    },
+    {
+      "text": "released",
+      "start": 102.52,
+      "end": 102.96,
+      "speaker": null
+    },
+    {
+      "text": "and",
+      "start": 102.96,
+      "end": 103.28,
+      "speaker": null
+    },
+    {
+      "text": "it's",
+      "start": 103.28,
+      "end": 103.42,
+      "speaker": null
+    },
+    {
+      "text": "hard",
+      "start": 103.42,
+      "end": 103.66,
+      "speaker": null
+    },
+    {
+      "text": "to",
+      "start": 103.66,
+      "end": 103.84,
+      "speaker": null
+    },
+    {
+      "text": "pick",
+      "start": 103.84,
+      "end": 104.04,
+      "speaker": null
+    },
+    {
+      "text": "favorites",
+      "start": 104.04,
+      "end": 104.6,
+      "speaker": null
+    },
+    {
+      "text": "but",
+      "start": 104.6,
+      "end": 105.22,
+      "speaker": null
+    },
+    {
+      "text": "if",
+      "start": 105.22,
+      "end": 105.4,
+      "speaker": null
+    },
+    {
+      "text": "I",
+      "start": 105.4,
+      "end": 105.5,
+      "speaker": null
+    },
+    {
+      "text": "had",
+      "start": 105.5,
+      "end": 105.7,
+      "speaker": null
+    },
+    {
+      "text": "to",
+      "start": 105.7,
+      "end": 105.82,
+      "speaker": null
+    },
+    {
+      "text": "pick",
+      "start": 105.82,
+      "end": 105.96,
+      "speaker": null
+    },
+    {
+      "text": "a",
+      "start": 105.96,
+      "end": 106.12,
+      "speaker": null
+    },
+    {
+      "text": "few",
+      "start": 106.12,
+      "end": 106.42,
+      "speaker": null
+    },
+    {
+      "text": "there's",
+      "start": 106.42,
+      "end": 107.1,
+      "speaker": null
+    },
+    {
+      "text": "this",
+      "start": 107.1,
+      "end": 107.3,
+      "speaker": null
+    },
+    {
+      "text": "beautiful",
+      "start": 107.3,
+      "end": 107.64,
+      "speaker": null
+    },
+    {
+      "text": "image",
+      "start": 107.64,
+      "end": 107.98,
+      "speaker": null
+    },
+    {
+      "text": "of",
+      "start": 107.98,
+      "end": 108.28,
+      "speaker": null
+    },
+    {
+      "text": "the",
+      "start": 108.28,
+      "end": 108.42,
+      "speaker": null
+    },
+    {
+      "text": "Cartwell",
+      "start": 108.42,
+      "end": 108.94,
+      "speaker": null
+    },
+    {
+      "text": "galaxy",
+      "start": 108.94,
+      "end": 109.4,
+      "speaker": null
+    },
+    {
+      "text": "which",
+      "start": 109.4,
+      "end": 110.04,
+      "speaker": null
+    },
+    {
+      "text": "is",
+      "start": 110.04,
+      "end": 110.16,
+      "speaker": null
+    },
+    {
+      "text": "an",
+      "start": 110.16,
+      "end": 110.26,
+      "speaker": null
+    },
+    {
+      "text": "example",
+      "start": 110.26,
+      "end": 110.84,
+      "speaker": null
+    },
+    {
+      "text": "of",
+      "start": 110.84,
+      "end": 111.34,
+      "speaker": null
+    },
+    {
+      "text": "galactic",
+      "start": 111.34,
+      "end": 112.54,
+      "speaker": null
+    },
+    {
+      "text": "collision",
+      "start": 112.54,
+      "end": 113.18,
+      "speaker": null
+    },
+    {
+      "text": "we've",
+      "start": 113.18,
+      "end": 114,
+      "speaker": null
+    },
+    {
+      "text": "seen",
+      "start": 114,
+      "end": 114.26,
+      "speaker": null
+    },
+    {
+      "text": "these",
+      "start": 114.26,
+      "end": 114.84,
+      "speaker": null
+    },
+    {
+      "text": "beautiful",
+      "start": 114.84,
+      "end": 115.3,
+      "speaker": null
+    },
+    {
+      "text": "images",
+      "start": 115.3,
+      "end": 115.8,
+      "speaker": null
+    },
+    {
+      "text": "of",
+      "start": 115.8,
+      "end": 116.28,
+      "speaker": null
+    },
+    {
+      "text": "exploded",
+      "start": 116.28,
+      "end": 117.08,
+      "speaker": null
+    },
+    {
+      "text": "stars",
+      "start": 117.08,
+      "end": 117.72,
+      "speaker": null
+    },
+    {
+      "text": "that",
+      "start": 117.72,
+      "end": 118.2,
+      "speaker": null
+    },
+    {
+      "text": "are",
+      "start": 118.2,
+      "end": 118.32,
+      "speaker": null
+    },
+    {
+      "text": "sending",
+      "start": 118.32,
+      "end": 118.68,
+      "speaker": null
+    },
+    {
+      "text": "their",
+      "start": 118.68,
+      "end": 118.92,
+      "speaker": null
+    },
+    {
+      "text": "elements",
+      "start": 118.92,
+      "end": 119.28,
+      "speaker": null
+    },
+    {
+      "text": "out",
+      "start": 119.28,
+      "end": 119.64,
+      "speaker": null
+    },
+    {
+      "text": "into",
+      "start": 119.64,
+      "end": 119.88,
+      "speaker": null
+    },
+    {
+      "text": "the",
+      "start": 119.88,
+      "end": 120.06,
+      "speaker": null
+    },
+    {
+      "text": "universe",
+      "start": 120.06,
+      "end": 120.42,
+      "speaker": null
+    },
+    {
+      "text": "we've",
+      "start": 120.42,
+      "end": 121.2,
+      "speaker": null
+    },
+    {
+      "text": "seen",
+      "start": 121.2,
+      "end": 121.3,
+      "speaker": null
+    },
+    {
+      "text": "examples",
+      "start": 121.3,
+      "end": 121.88,
+      "speaker": null
+    },
+    {
+      "text": "of",
+      "start": 121.88,
+      "end": 122.26,
+      "speaker": null
+    },
+    {
+      "text": "nearby",
+      "start": 122.26,
+      "end": 122.72,
+      "speaker": null
+    },
+    {
+      "text": "galaxies",
+      "start": 122.72,
+      "end": 123.48,
+      "speaker": null
+    },
+    {
+      "text": "and",
+      "start": 123.48,
+      "end": 123.8,
+      "speaker": null
+    },
+    {
+      "text": "how",
+      "start": 123.8,
+      "end": 123.96,
+      "speaker": null
+    },
+    {
+      "text": "stars",
+      "start": 123.96,
+      "end": 124.4,
+      "speaker": null
+    },
+    {
+      "text": "and",
+      "start": 124.4,
+      "end": 124.76,
+      "speaker": null
+    },
+    {
+      "text": "black",
+      "start": 124.76,
+      "end": 124.98,
+      "speaker": null
+    },
+    {
+      "text": "holes",
+      "start": 124.98,
+      "end": 125.28,
+      "speaker": null
+    },
+    {
+      "text": "form",
+      "start": 125.28,
+      "end": 125.8,
+      "speaker": null
+    },
+    {
+      "text": "we've",
+      "start": 125.8,
+      "end": 126.5,
+      "speaker": null
+    },
+    {
+      "text": "been",
+      "start": 126.5,
+      "end": 126.6,
+      "speaker": null
+    },
+    {
+      "text": "able",
+      "start": 126.6,
+      "end": 126.82,
+      "speaker": null
+    },
+    {
+      "text": "to",
+      "start": 126.82,
+      "end": 127.02,
+      "speaker": null
+    },
+    {
+      "text": "peer",
+      "start": 127.02,
+      "end": 127.24,
+      "speaker": null
+    },
+    {
+      "text": "deep",
+      "start": 127.24,
+      "end": 127.74,
+      "speaker": null
+    },
+    {
+      "text": "into",
+      "start": 127.74,
+      "end": 127.92,
+      "speaker": null
+    },
+    {
+      "text": "the",
+      "start": 127.92,
+      "end": 128.08,
+      "speaker": null
+    },
+    {
+      "text": "universe",
+      "start": 128.08,
+      "end": 128.42,
+      "speaker": null
+    },
+    {
+      "text": "and",
+      "start": 128.42,
+      "end": 128.66,
+      "speaker": null
+    },
+    {
+      "text": "to",
+      "start": 128.66,
+      "end": 128.82,
+      "speaker": null
+    },
+    {
+      "text": "see",
+      "start": 128.82,
+      "end": 128.94,
+      "speaker": null
+    },
+    {
+      "text": "some",
+      "start": 128.94,
+      "end": 129.14,
+      "speaker": null
+    },
+    {
+      "text": "very",
+      "start": 129.14,
+      "end": 129.6,
+      "speaker": null
+    },
+    {
+      "text": "very",
+      "start": 129.6,
+      "end": 129.88,
+      "speaker": null
+    },
+    {
+      "text": "distant",
+      "start": 129.88,
+      "end": 130.2,
+      "speaker": null
+    },
+    {
+      "text": "galaxies",
+      "start": 130.2,
+      "end": 130.74,
+      "speaker": null
+    },
+    {
+      "text": "a",
+      "start": 130.74,
+      "end": 131.24,
+      "speaker": null
+    },
+    {
+      "text": "part",
+      "start": 131.24,
+      "end": 131.38,
+      "speaker": null
+    },
+    {
+      "text": "of",
+      "start": 131.38,
+      "end": 131.5,
+      "speaker": null
+    },
+    {
+      "text": "space",
+      "start": 131.5,
+      "end": 131.74,
+      "speaker": null
+    },
+    {
+      "text": "that",
+      "start": 131.74,
+      "end": 131.94,
+      "speaker": null
+    },
+    {
+      "text": "we've",
+      "start": 131.94,
+      "end": 132.18,
+      "speaker": null
+    },
+    {
+      "text": "never",
+      "start": 132.18,
+      "end": 132.48,
+      "speaker": null
+    },
+    {
+      "text": "seen",
+      "start": 132.48,
+      "end": 132.86,
+      "speaker": null
+    },
+    {
+      "text": "before",
+      "start": 132.86,
+      "end": 133.18,
+      "speaker": null
+    },
+    {
+      "text": "and",
+      "start": 133.18,
+      "end": 133.88,
+      "speaker": null
+    },
+    {
+      "text": "then",
+      "start": 133.88,
+      "end": 134.04,
+      "speaker": null
+    },
+    {
+      "text": "we've",
+      "start": 134.04,
+      "end": 134.26,
+      "speaker": null
+    },
+    {
+      "text": "been",
+      "start": 134.26,
+      "end": 134.36,
+      "speaker": null
+    },
+    {
+      "text": "able",
+      "start": 134.36,
+      "end": 134.58,
+      "speaker": null
+    },
+    {
+      "text": "to",
+      "start": 134.58,
+      "end": 134.76,
+      "speaker": null
+    },
+    {
+      "text": "see",
+      "start": 134.76,
+      "end": 135.02,
+      "speaker": null
+    },
+    {
+      "text": "these",
+      "start": 135.02,
+      "end": 135.26,
+      "speaker": null
+    },
+    {
+      "text": "sites",
+      "start": 135.26,
+      "end": 135.68,
+      "speaker": null
+    },
+    {
+      "text": "of",
+      "start": 135.68,
+      "end": 135.92,
+      "speaker": null
+    },
+    {
+      "text": "newborn",
+      "start": 135.92,
+      "end": 136.2,
+      "speaker": null
+    },
+    {
+      "text": "stars",
+      "start": 136.2,
+      "end": 136.76,
+      "speaker": null
+    },
+    {
+      "text": "like",
+      "start": 136.76,
+      "end": 137.22,
+      "speaker": null
+    },
+    {
+      "text": "the",
+      "start": 137.22,
+      "end": 137.4,
+      "speaker": null
+    },
+    {
+      "text": "image",
+      "start": 137.4,
+      "end": 137.58,
+      "speaker": null
+    },
+    {
+      "text": "that",
+      "start": 137.58,
+      "end": 137.8,
+      "speaker": null
+    },
+    {
+      "text": "was",
+      "start": 137.8,
+      "end": 137.9,
+      "speaker": null
+    },
+    {
+      "text": "released",
+      "start": 137.9,
+      "end": 138.16,
+      "speaker": null
+    },
+    {
+      "text": "today.",
+      "start": 138.16,
+      "end": 138.6,
+      "speaker": null
+    },
+    {
+      "text": "Well",
+      "start": 151.86,
+      "end": 152.44,
+      "speaker": null
+    },
+    {
+      "text": "my",
+      "start": 152.44,
+      "end": 152.58,
+      "speaker": null
+    },
+    {
+      "text": "own",
+      "start": 152.58,
+      "end": 152.88,
+      "speaker": null
+    },
+    {
+      "text": "personal",
+      "start": 152.88,
+      "end": 153.32,
+      "speaker": null
+    },
+    {
+      "text": "area",
+      "start": 153.32,
+      "end": 153.72,
+      "speaker": null
+    },
+    {
+      "text": "of",
+      "start": 153.72,
+      "end": 153.92,
+      "speaker": null
+    },
+    {
+      "text": "research",
+      "start": 153.92,
+      "end": 154.26,
+      "speaker": null
+    },
+    {
+      "text": "is",
+      "start": 154.26,
+      "end": 154.7,
+      "speaker": null
+    },
+    {
+      "text": "how",
+      "start": 154.7,
+      "end": 154.94,
+      "speaker": null
+    },
+    {
+      "text": "galaxies",
+      "start": 154.94,
+      "end": 155.52,
+      "speaker": null
+    },
+    {
+      "text": "change",
+      "start": 155.52,
+      "end": 156,
+      "speaker": null
+    },
+    {
+      "text": "over",
+      "start": 156,
+      "end": 156.24,
+      "speaker": null
+    },
+    {
+      "text": "time",
+      "start": 156.24,
+      "end": 156.72,
+      "speaker": null
+    },
+    {
+      "text": "and",
+      "start": 156.72,
+      "end": 156.92,
+      "speaker": null
+    },
+    {
+      "text": "in",
+      "start": 156.92,
+      "end": 157.1,
+      "speaker": null
+    },
+    {
+      "text": "particular",
+      "start": 157.1,
+      "end": 157.64,
+      "speaker": null
+    },
+    {
+      "text": "how",
+      "start": 157.64,
+      "end": 158.36,
+      "speaker": null
+    },
+    {
+      "text": "they",
+      "start": 158.36,
+      "end": 158.5,
+      "speaker": null
+    },
+    {
+      "text": "form",
+      "start": 158.5,
+      "end": 158.84,
+      "speaker": null
+    },
+    {
+      "text": "their",
+      "start": 158.84,
+      "end": 159.04,
+      "speaker": null
+    },
+    {
+      "text": "stars",
+      "start": 159.04,
+      "end": 159.46,
+      "speaker": null
+    },
+    {
+      "text": "and",
+      "start": 159.46,
+      "end": 159.88,
+      "speaker": null
+    },
+    {
+      "text": "their",
+      "start": 159.88,
+      "end": 160.02,
+      "speaker": null
+    },
+    {
+      "text": "black",
+      "start": 160.02,
+      "end": 160.36,
+      "speaker": null
+    },
+    {
+      "text": "holes",
+      "start": 160.36,
+      "end": 160.78,
+      "speaker": null
+    },
+    {
+      "text": "and",
+      "start": 160.78,
+      "end": 161.4,
+      "speaker": null
+    },
+    {
+      "text": "when",
+      "start": 161.4,
+      "end": 161.54,
+      "speaker": null
+    },
+    {
+      "text": "we",
+      "start": 161.54,
+      "end": 161.64,
+      "speaker": null
+    },
+    {
+      "text": "look",
+      "start": 161.64,
+      "end": 161.96,
+      "speaker": null
+    },
+    {
+      "text": "into",
+      "start": 161.96,
+      "end": 162.36,
+      "speaker": null
+    },
+    {
+      "text": "the",
+      "start": 162.36,
+      "end": 162.58,
+      "speaker": null
+    },
+    {
+      "text": "universe",
+      "start": 162.58,
+      "end": 162.88,
+      "speaker": null
+    },
+    {
+      "text": "we",
+      "start": 162.88,
+      "end": 163.22,
+      "speaker": null
+    },
+    {
+      "text": "see",
+      "start": 163.22,
+      "end": 163.38,
+      "speaker": null
+    },
+    {
+      "text": "that",
+      "start": 163.38,
+      "end": 163.5,
+      "speaker": null
+    },
+    {
+      "text": "very",
+      "start": 163.5,
+      "end": 163.72,
+      "speaker": null
+    },
+    {
+      "text": "distant",
+      "start": 163.72,
+      "end": 164.16,
+      "speaker": null
+    },
+    {
+      "text": "galaxies",
+      "start": 164.16,
+      "end": 164.7,
+      "speaker": null
+    },
+    {
+      "text": "are",
+      "start": 164.7,
+      "end": 165.02,
+      "speaker": null
+    },
+    {
+      "text": "completely",
+      "start": 165.02,
+      "end": 165.44,
+      "speaker": null
+    },
+    {
+      "text": "different",
+      "start": 165.44,
+      "end": 165.88,
+      "speaker": null
+    },
+    {
+      "text": "than",
+      "start": 165.88,
+      "end": 166.1,
+      "speaker": null
+    },
+    {
+      "text": "the",
+      "start": 166.1,
+      "end": 166.22,
+      "speaker": null
+    },
+    {
+      "text": "ones",
+      "start": 166.22,
+      "end": 166.42,
+      "speaker": null
+    },
+    {
+      "text": "we",
+      "start": 166.42,
+      "end": 166.64,
+      "speaker": null
+    },
+    {
+      "text": "see",
+      "start": 166.64,
+      "end": 166.86,
+      "speaker": null
+    },
+    {
+      "text": "nearby",
+      "start": 166.86,
+      "end": 167.18,
+      "speaker": null
+    },
+    {
+      "text": "and",
+      "start": 167.18,
+      "end": 168.14,
+      "speaker": null
+    },
+    {
+      "text": "with",
+      "start": 168.14,
+      "end": 168.4,
+      "speaker": null
+    },
+    {
+      "text": "JWST",
+      "start": 168.4,
+      "end": 169.06,
+      "speaker": null
+    },
+    {
+      "text": "for",
+      "start": 169.06,
+      "end": 169.38,
+      "speaker": null
+    },
+    {
+      "text": "the",
+      "start": 169.38,
+      "end": 169.5,
+      "speaker": null
+    },
+    {
+      "text": "very",
+      "start": 169.5,
+      "end": 169.98,
+      "speaker": null
+    },
+    {
+      "text": "first",
+      "start": 169.98,
+      "end": 170.32,
+      "speaker": null
+    },
+    {
+      "text": "time",
+      "start": 170.32,
+      "end": 170.86,
+      "speaker": null
+    },
+    {
+      "text": "we've",
+      "start": 170.86,
+      "end": 171.48,
+      "speaker": null
+    },
+    {
+      "text": "been",
+      "start": 171.48,
+      "end": 171.58,
+      "speaker": null
+    },
+    {
+      "text": "able",
+      "start": 171.58,
+      "end": 171.84,
+      "speaker": null
+    },
+    {
+      "text": "to",
+      "start": 171.84,
+      "end": 172.02,
+      "speaker": null
+    },
+    {
+      "text": "look",
+      "start": 172.02,
+      "end": 172.44,
+      "speaker": null
+    },
+    {
+      "text": "back",
+      "start": 172.44,
+      "end": 172.78,
+      "speaker": null
+    },
+    {
+      "text": "into",
+      "start": 172.78,
+      "end": 173.06,
+      "speaker": null
+    },
+    {
+      "text": "extremely",
+      "start": 173.06,
+      "end": 173.88,
+      "speaker": null
+    },
+    {
+      "text": "distant",
+      "start": 173.88,
+      "end": 174.32,
+      "speaker": null
+    },
+    {
+      "text": "space",
+      "start": 174.32,
+      "end": 174.7,
+      "speaker": null
+    },
+    {
+      "text": "to",
+      "start": 174.7,
+      "end": 175.2,
+      "speaker": null
+    },
+    {
+      "text": "see",
+      "start": 175.2,
+      "end": 175.4,
+      "speaker": null
+    },
+    {
+      "text": "some",
+      "start": 175.4,
+      "end": 175.64,
+      "speaker": null
+    },
+    {
+      "text": "of",
+      "start": 175.64,
+      "end": 175.74,
+      "speaker": null
+    },
+    {
+      "text": "the",
+      "start": 175.74,
+      "end": 175.84,
+      "speaker": null
+    },
+    {
+      "text": "very",
+      "start": 175.84,
+      "end": 176.1,
+      "speaker": null
+    },
+    {
+      "text": "first",
+      "start": 176.1,
+      "end": 176.54,
+      "speaker": null
+    },
+    {
+      "text": "galaxies",
+      "start": 176.54,
+      "end": 177.14,
+      "speaker": null
+    },
+    {
+      "text": "that",
+      "start": 177.14,
+      "end": 177.44,
+      "speaker": null
+    },
+    {
+      "text": "were",
+      "start": 177.44,
+      "end": 177.56,
+      "speaker": null
+    },
+    {
+      "text": "that",
+      "start": 177.56,
+      "end": 177.94,
+      "speaker": null
+    },
+    {
+      "text": "formed",
+      "start": 177.94,
+      "end": 178.18,
+      "speaker": null
+    },
+    {
+      "text": "after",
+      "start": 178.18,
+      "end": 178.62,
+      "speaker": null
+    },
+    {
+      "text": "the",
+      "start": 178.62,
+      "end": 178.8,
+      "speaker": null
+    },
+    {
+      "text": "Big",
+      "start": 178.8,
+      "end": 178.96,
+      "speaker": null
+    },
+    {
+      "text": "Bang",
+      "start": 178.96,
+      "end": 179.2,
+      "speaker": null
+    },
+    {
+      "text": "part",
+      "start": 179.2,
+      "end": 179.56,
+      "speaker": null
+    },
+    {
+      "text": "of",
+      "start": 179.56,
+      "end": 179.7,
+      "speaker": null
+    },
+    {
+      "text": "space",
+      "start": 179.7,
+      "end": 179.92,
+      "speaker": null
+    },
+    {
+      "text": "we've",
+      "start": 179.92,
+      "end": 180.16,
+      "speaker": null
+    },
+    {
+      "text": "never",
+      "start": 180.16,
+      "end": 180.4,
+      "speaker": null
+    },
+    {
+      "text": "seen",
+      "start": 180.4,
+      "end": 180.7,
+      "speaker": null
+    },
+    {
+      "text": "before",
+      "start": 180.7,
+      "end": 181.06,
+      "speaker": null
+    },
+    {
+      "text": "and",
+      "start": 181.06,
+      "end": 181.68,
+      "speaker": null
+    },
+    {
+      "text": "so",
+      "start": 181.68,
+      "end": 181.86,
+      "speaker": null
+    },
+    {
+      "text": "for",
+      "start": 181.86,
+      "end": 182.06,
+      "speaker": null
+    },
+    {
+      "text": "me",
+      "start": 182.06,
+      "end": 182.4,
+      "speaker": null
+    },
+    {
+      "text": "I",
+      "start": 182.4,
+      "end": 182.96,
+      "speaker": null
+    },
+    {
+      "text": "am",
+      "start": 182.96,
+      "end": 183.1,
+      "speaker": null
+    },
+    {
+      "text": "really",
+      "start": 183.1,
+      "end": 183.48,
+      "speaker": null
+    },
+    {
+      "text": "really",
+      "start": 183.48,
+      "end": 183.74,
+      "speaker": null
+    },
+    {
+      "text": "interested",
+      "start": 183.74,
+      "end": 184.18,
+      "speaker": null
+    },
+    {
+      "text": "in",
+      "start": 184.18,
+      "end": 184.58,
+      "speaker": null
+    },
+    {
+      "text": "seeing",
+      "start": 184.58,
+      "end": 184.98,
+      "speaker": null
+    },
+    {
+      "text": "more",
+      "start": 184.98,
+      "end": 185.32,
+      "speaker": null
+    },
+    {
+      "text": "learning",
+      "start": 185.32,
+      "end": 185.82,
+      "speaker": null
+    },
+    {
+      "text": "more",
+      "start": 185.82,
+      "end": 186.18,
+      "speaker": null
+    },
+    {
+      "text": "about",
+      "start": 186.18,
+      "end": 186.72,
+      "speaker": null
+    },
+    {
+      "text": "how",
+      "start": 186.72,
+      "end": 187.18,
+      "speaker": null
+    },
+    {
+      "text": "those",
+      "start": 187.18,
+      "end": 187.42,
+      "speaker": null
+    },
+    {
+      "text": "very",
+      "start": 187.42,
+      "end": 187.78,
+      "speaker": null
+    },
+    {
+      "text": "first",
+      "start": 187.78,
+      "end": 188.18,
+      "speaker": null
+    },
+    {
+      "text": "galaxies",
+      "start": 188.18,
+      "end": 188.8,
+      "speaker": null
+    },
+    {
+      "text": "formed",
+      "start": 188.8,
+      "end": 189.64,
+      "speaker": null
+    },
+    {
+      "text": "how",
+      "start": 189.64,
+      "end": 189.92,
+      "speaker": null
+    },
+    {
+      "text": "they're",
+      "start": 189.92,
+      "end": 190.06,
+      "speaker": null
+    },
+    {
+      "text": "forming",
+      "start": 190.06,
+      "end": 190.34,
+      "speaker": null
+    },
+    {
+      "text": "their",
+      "start": 190.34,
+      "end": 190.52,
+      "speaker": null
+    },
+    {
+      "text": "stars",
+      "start": 190.52,
+      "end": 190.96,
+      "speaker": null
+    },
+    {
+      "text": "and",
+      "start": 190.96,
+      "end": 191.98,
+      "speaker": null
+    },
+    {
+      "text": "to",
+      "start": 191.98,
+      "end": 192.22,
+      "speaker": null
+    },
+    {
+      "text": "learn",
+      "start": 192.22,
+      "end": 192.36,
+      "speaker": null
+    },
+    {
+      "text": "how",
+      "start": 192.36,
+      "end": 192.52,
+      "speaker": null
+    },
+    {
+      "text": "they",
+      "start": 192.52,
+      "end": 192.64,
+      "speaker": null
+    },
+    {
+      "text": "form",
+      "start": 192.64,
+      "end": 192.86,
+      "speaker": null
+    },
+    {
+      "text": "their",
+      "start": 192.86,
+      "end": 193,
+      "speaker": null
+    },
+    {
+      "text": "black",
+      "start": 193,
+      "end": 193.26,
+      "speaker": null
+    },
+    {
+      "text": "holes",
+      "start": 193.26,
+      "end": 193.68,
+      "speaker": null
+    },
+    {
+      "text": "and",
+      "start": 193.68,
+      "end": 194.3,
+      "speaker": null
+    },
+    {
+      "text": "so",
+      "start": 194.3,
+      "end": 194.54,
+      "speaker": null
+    },
+    {
+      "text": "we're",
+      "start": 194.54,
+      "end": 195.02,
+      "speaker": null
+    },
+    {
+      "text": "sort",
+      "start": 195.02,
+      "end": 195.16,
+      "speaker": null
+    },
+    {
+      "text": "of",
+      "start": 195.16,
+      "end": 195.28,
+      "speaker": null
+    },
+    {
+      "text": "missing",
+      "start": 195.28,
+      "end": 195.54,
+      "speaker": null
+    },
+    {
+      "text": "this",
+      "start": 195.54,
+      "end": 195.9,
+      "speaker": null
+    },
+    {
+      "text": "piece",
+      "start": 195.9,
+      "end": 196.22,
+      "speaker": null
+    },
+    {
+      "text": "of",
+      "start": 196.22,
+      "end": 196.38,
+      "speaker": null
+    },
+    {
+      "text": "the",
+      "start": 196.38,
+      "end": 196.52,
+      "speaker": null
+    },
+    {
+      "text": "puzzle",
+      "start": 196.52,
+      "end": 196.84,
+      "speaker": null
+    },
+    {
+      "text": "and",
+      "start": 196.84,
+      "end": 197.12,
+      "speaker": null
+    },
+    {
+      "text": "we're",
+      "start": 197.12,
+      "end": 197.28,
+      "speaker": null
+    },
+    {
+      "text": "starting",
+      "start": 197.28,
+      "end": 197.78,
+      "speaker": null
+    },
+    {
+      "text": "to",
+      "start": 197.78,
+      "end": 198,
+      "speaker": null
+    },
+    {
+      "text": "get",
+      "start": 198,
+      "end": 198.12,
+      "speaker": null
+    },
+    {
+      "text": "a",
+      "start": 198.12,
+      "end": 198.22,
+      "speaker": null
+    },
+    {
+      "text": "glimpse",
+      "start": 198.22,
+      "end": 198.46,
+      "speaker": null
+    },
+    {
+      "text": "at",
+      "start": 198.46,
+      "end": 198.7,
+      "speaker": null
+    },
+    {
+      "text": "how",
+      "start": 198.7,
+      "end": 198.84,
+      "speaker": null
+    },
+    {
+      "text": "these",
+      "start": 198.84,
+      "end": 199.02,
+      "speaker": null
+    },
+    {
+      "text": "early",
+      "start": 199.02,
+      "end": 199.26,
+      "speaker": null
+    },
+    {
+      "text": "galaxies",
+      "start": 199.26,
+      "end": 199.72,
+      "speaker": null
+    },
+    {
+      "text": "formed",
+      "start": 199.72,
+      "end": 200.14,
+      "speaker": null
+    },
+    {
+      "text": "but",
+      "start": 200.14,
+      "end": 200.66,
+      "speaker": null
+    },
+    {
+      "text": "I",
+      "start": 200.66,
+      "end": 200.84,
+      "speaker": null
+    },
+    {
+      "text": "believe",
+      "start": 200.84,
+      "end": 201.08,
+      "speaker": null
+    },
+    {
+      "text": "in",
+      "start": 201.08,
+      "end": 201.3,
+      "speaker": null
+    },
+    {
+      "text": "the",
+      "start": 201.3,
+      "end": 201.38,
+      "speaker": null
+    },
+    {
+      "text": "future",
+      "start": 201.38,
+      "end": 201.62,
+      "speaker": null
+    },
+    {
+      "text": "we're",
+      "start": 201.62,
+      "end": 201.86,
+      "speaker": null
+    },
+    {
+      "text": "going",
+      "start": 201.86,
+      "end": 201.98,
+      "speaker": null
+    },
+    {
+      "text": "to",
+      "start": 201.98,
+      "end": 202.1,
+      "speaker": null
+    },
+    {
+      "text": "learn",
+      "start": 202.1,
+      "end": 202.32,
+      "speaker": null
+    },
+    {
+      "text": "even",
+      "start": 202.32,
+      "end": 202.7,
+      "speaker": null
+    },
+    {
+      "text": "more",
+      "start": 202.7,
+      "end": 203.08,
+      "speaker": null
+    },
+    {
+      "text": "about",
+      "start": 203.08,
+      "end": 203.46,
+      "speaker": null
+    },
+    {
+      "text": "that",
+      "start": 203.46,
+      "end": 203.76,
+      "speaker": null
+    },
+    {
+      "text": "very",
+      "start": 203.76,
+      "end": 204.1,
+      "speaker": null
+    },
+    {
+      "text": "first",
+      "start": 204.1,
+      "end": 204.62,
+      "speaker": null
+    },
+    {
+      "text": "epic",
+      "start": 204.62,
+      "end": 204.86,
+      "speaker": null
+    },
+    {
+      "text": "of",
+      "start": 204.86,
+      "end": 205.04,
+      "speaker": null
+    },
+    {
+      "text": "galaxy",
+      "start": 205.04,
+      "end": 205.36,
+      "speaker": null
+    },
+    {
+      "text": "formation.",
+      "start": 205.36,
+      "end": 205.94,
+      "speaker": null
+    },
+    {
+      "text": "You",
+      "start": 219.79,
+      "end": 220.19,
+      "speaker": null
+    },
+    {
+      "text": "can",
+      "start": 220.19,
+      "end": 220.31,
+      "speaker": null
+    },
+    {
+      "text": "follow",
+      "start": 220.31,
+      "end": 220.53,
+      "speaker": null
+    },
+    {
+      "text": "us",
+      "start": 220.53,
+      "end": 220.81,
+      "speaker": null
+    },
+    {
+      "text": "on",
+      "start": 220.81,
+      "end": 221.13,
+      "speaker": null
+    },
+    {
+      "text": "all",
+      "start": 221.13,
+      "end": 221.43,
+      "speaker": null
+    },
+    {
+      "text": "the",
+      "start": 221.43,
+      "end": 221.57,
+      "speaker": null
+    },
+    {
+      "text": "social",
+      "start": 221.57,
+      "end": 221.65,
+      "speaker": null
+    },
+    {
+      "text": "media",
+      "start": 221.65,
+      "end": 221.99,
+      "speaker": null
+    },
+    {
+      "text": "channels",
+      "start": 221.99,
+      "end": 222.47,
+      "speaker": null
+    },
+    {
+      "text": "at",
+      "start": 222.47,
+      "end": 222.83,
+      "speaker": null
+    },
+    {
+      "text": "NASA",
+      "start": 222.83,
+      "end": 223.19,
+      "speaker": null
+    },
+    {
+      "text": "web",
+      "start": 223.19,
+      "end": 223.51,
+      "speaker": null
+    },
+    {
+      "text": "and",
+      "start": 223.51,
+      "end": 223.95,
+      "speaker": null
+    },
+    {
+      "text": "our",
+      "start": 223.95,
+      "end": 224.13,
+      "speaker": null
+    },
+    {
+      "text": "website",
+      "start": 224.13,
+      "end": 224.51,
+      "speaker": null
+    },
+    {
+      "text": "is",
+      "start": 224.51,
+      "end": 225.05,
+      "speaker": null
+    },
+    {
+      "text": "jwst",
+      "start": 225.05,
+      "end": 225.97,
+      "speaker": null
+    },
+    {
+      "text": ".nasa",
+      "start": 225.97,
+      "end": 226.51,
+      "speaker": null
+    },
+    {
+      "text": ".gov",
+      "start": 226.51,
+      "end": 226.87,
+      "speaker": null
+    }
+  ],
+  "segments": [
+    {
+      "text": "Well our eyes only see a tiny part of light so the universe is filled with light",
+      "start": 22.83,
+      "end": 29.67,
+      "first_word": 0,
+      "last_word": 16,
+      "speaker": null
+    },
+    {
+      "text": "that's redder and bluer than what our eyes can see and cosmic objects emit all",
+      "start": 29.67,
+      "end": 35.89,
+      "first_word": 17,
+      "last_word": 31,
+      "speaker": null
+    },
+    {
+      "text": "kinds of light and so we build different types of telescopes to be able to see",
+      "start": 35.89,
+      "end": 41.19,
+      "first_word": 32,
+      "last_word": 47,
+      "speaker": null
+    },
+    {
+      "text": "these different types of light and JWST is an infrared telescope it sees the",
+      "start": 41.19,
+      "end": 46.95,
+      "first_word": 48,
+      "last_word": 61,
+      "speaker": null
+    },
+    {
+      "text": "universe in light that's a little bit more red than what our own eyes can see",
+      "start": 46.95,
+      "end": 50.75,
+      "first_word": 62,
+      "last_word": 77,
+      "speaker": null
+    },
+    {
+      "text": "and this allows us to do some really incredible things in particular in",
+      "start": 50.75,
+      "end": 56.13,
+      "first_word": 78,
+      "last_word": 90,
+      "speaker": null
+    },
+    {
+      "text": "order to see the very first galaxies that were formed after the Big Bang we",
+      "start": 56.13,
+      "end": 60.83,
+      "first_word": 91,
+      "last_word": 105,
+      "speaker": null
+    },
+    {
+      "text": "need to look in infrared light because those galaxies we can only see them in",
+      "start": 60.83,
+      "end": 65.75,
+      "first_word": 106,
+      "last_word": 120,
+      "speaker": null
+    },
+    {
+      "text": "the infrared part of the spectrum and this is actually exactly what JWST was",
+      "start": 65.75,
+      "end": 70.65,
+      "first_word": 121,
+      "last_word": 134,
+      "speaker": null
+    },
+    {
+      "text": "designed to be able to do. Another really great property of infrared light is",
+      "start": 70.65,
+      "end": 74.89,
+      "first_word": 135,
+      "last_word": 148,
+      "speaker": null
+    },
+    {
+      "text": "that it allows us to peer through dust and literally see sights of new stars",
+      "start": 74.89,
+      "end": 80.25,
+      "first_word": 149,
+      "last_word": 163,
+      "speaker": null
+    },
+    {
+      "text": "being born and that's exactly what we're seeing in this new image today. So",
+      "start": 80.25,
+      "end": 99.92,
+      "first_word": 164,
+      "last_word": 177,
+      "speaker": null
+    },
+    {
+      "text": "there's so many there have been so many beautiful images released and it's hard",
+      "start": 99.92,
+      "end": 103.66,
+      "first_word": 178,
+      "last_word": 191,
+      "speaker": null
+    },
+    {
+      "text": "to pick favorites but if I had to pick a few there's this beautiful image of the",
+      "start": 103.66,
+      "end": 108.42,
+      "first_word": 192,
+      "last_word": 208,
+      "speaker": null
+    },
+    {
+      "text": "Cartwell galaxy which is an example of galactic collision we've seen these",
+      "start": 108.42,
+      "end": 114.84,
+      "first_word": 209,
+      "last_word": 220,
+      "speaker": null
+    },
+    {
+      "text": "beautiful images of exploded stars that are sending their elements out into the",
+      "start": 114.84,
+      "end": 120.06,
+      "first_word": 221,
+      "last_word": 233,
+      "speaker": null
+    },
+    {
+      "text": "universe we've seen examples of nearby galaxies and how stars and black holes",
+      "start": 120.06,
+      "end": 125.28,
+      "first_word": 234,
+      "last_word": 246,
+      "speaker": null
+    },
+    {
+      "text": "form we've been able to peer deep into the universe and to see some very very",
+      "start": 125.28,
+      "end": 129.88,
+      "first_word": 247,
+      "last_word": 262,
+      "speaker": null
+    },
+    {
+      "text": "distant galaxies a part of space that we've never seen before and then we've",
+      "start": 129.88,
+      "end": 134.26,
+      "first_word": 263,
+      "last_word": 276,
+      "speaker": null
+    },
+    {
+      "text": "been able to see these sites of newborn stars like the image that was released",
+      "start": 134.26,
+      "end": 138.16,
+      "first_word": 277,
+      "last_word": 291,
+      "speaker": null
+    },
+    {
+      "text": "today. Well my own personal area of research is how galaxies change over",
+      "start": 138.16,
+      "end": 156.24,
+      "first_word": 292,
+      "last_word": 304,
+      "speaker": null
+    },
+    {
+      "text": "time and in particular how they form their stars and their black holes and",
+      "start": 156.24,
+      "end": 161.4,
+      "first_word": 305,
+      "last_word": 318,
+      "speaker": null
+    },
+    {
+      "text": "when we look into the universe we see that very distant galaxies are completely",
+      "start": 161.4,
+      "end": 165.44,
+      "first_word": 319,
+      "last_word": 332,
+      "speaker": null
+    },
+    {
+      "text": "different than the ones we see nearby and with JWST for the very first time",
+      "start": 165.44,
+      "end": 170.86,
+      "first_word": 333,
+      "last_word": 347,
+      "speaker": null
+    },
+    {
+      "text": "we've been able to look back into extremely distant space to see some of",
+      "start": 170.86,
+      "end": 175.74,
+      "first_word": 348,
+      "last_word": 361,
+      "speaker": null
+    },
+    {
+      "text": "the very first galaxies that were that formed after the Big Bang part of space",
+      "start": 175.74,
+      "end": 179.92,
+      "first_word": 362,
+      "last_word": 376,
+      "speaker": null
+    },
+    {
+      "text": "we've never seen before and so for me I am really really interested in seeing",
+      "start": 179.92,
+      "end": 184.98,
+      "first_word": 377,
+      "last_word": 391,
+      "speaker": null
+    },
+    {
+      "text": "more learning more about how those very first galaxies formed how they're",
+      "start": 184.98,
+      "end": 190.06,
+      "first_word": 392,
+      "last_word": 403,
+      "speaker": null
+    },
+    {
+      "text": "forming their stars and to learn how they form their black holes and so we're",
+      "start": 190.06,
+      "end": 195.02,
+      "first_word": 404,
+      "last_word": 418,
+      "speaker": null
+    },
+    {
+      "text": "sort of missing this piece of the puzzle and we're starting to get a glimpse at",
+      "start": 195.02,
+      "end": 198.7,
+      "first_word": 419,
+      "last_word": 434,
+      "speaker": null
+    },
+    {
+      "text": "how these early galaxies formed but I believe in the future we're going to",
+      "start": 198.7,
+      "end": 202.1,
+      "first_word": 435,
+      "last_word": 448,
+      "speaker": null
+    },
+    {
+      "text": "learn even more about that very first epic of galaxy formation. You can follow",
+      "start": 202.1,
+      "end": 220.53,
+      "first_word": 449,
+      "last_word": 462,
+      "speaker": null
+    },
+    {
+      "text": "us on all the social media channels at NASA web and our website is jwst.nasa.gov",
+      "start": 220.53,
+      "end": 226.87,
+      "first_word": 463,
+      "last_word": 479,
+      "speaker": null
+    }
+  ]
+}

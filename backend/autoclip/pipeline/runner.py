@@ -323,7 +323,11 @@ class PipelineRunner:
         provider = build_provider(provider_name, self.settings)
         config = detection_config(self.settings)
 
-        self._emit(stage, 0.0, f"Finding highlights with {provider.name}")
+        warnings = transcript.quality_warnings()
+        message = f"Finding highlights with {provider.name}"
+        if warnings:
+            message += ". Transcript needs review: " + warnings[0]
+        self._emit(stage, 0.0, message)
         try:
             task = asyncio.create_task(
                 highlights.detect(
@@ -449,6 +453,7 @@ class PipelineRunner:
                 words=words,
                 style=style,
                 ratio=ratio,
+                words_are_edited=bool(edit is not None and edit.edited_words is not None),
             )
             fingerprint = export.request_fingerprint(request, self.settings.export)
             reusable = next(

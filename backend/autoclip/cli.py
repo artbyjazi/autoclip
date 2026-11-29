@@ -609,12 +609,19 @@ def fetch_models() -> None:
 @app.command("update-ytdlp")
 def update_ytdlp() -> None:
     """Update yt-dlp, which YouTube changes force often."""
+    import shutil
     import subprocess
     import sys
 
     console.print("[cyan]Updating yt-dlp...[/cyan]")
+    uv = shutil.which("uv")
+    command = (
+        [uv, "pip", "install", "--python", sys.executable, "--upgrade", "yt-dlp[default]"]
+        if uv
+        else [sys.executable, "-m", "pip", "install", "--upgrade", "yt-dlp[default]"]
+    )
     result = subprocess.run(
-        [sys.executable, "-m", "pip", "install", "--upgrade", "yt-dlp"],
+        command,
         capture_output=True,
         text=True,
         check=False,

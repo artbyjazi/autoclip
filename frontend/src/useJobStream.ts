@@ -27,15 +27,9 @@ export function useJobStream(jobId: string | undefined) {
     if (!jobId) return
 
     let cancelled = false
-
-    // Fetch once up front so the page renders immediately rather than waiting
-    // for the stream's first message.
-    api
-      .getJob(jobId)
-      .then((initial) => {
-        if (!cancelled) setJob(initial)
-      })
-      .catch(() => undefined)
+    setJob(null)
+    setProgress(null)
+    setConnected(false)
 
     const source = new EventSource(`/api/jobs/${jobId}/events`)
     sourceRef.current = source
@@ -44,6 +38,18 @@ export function useJobStream(jobId: string | undefined) {
       source.close()
       setConnected(false)
     }
+
+    // Reconcile with durable state even if a proxy or connection loses events.
+    const reconcile = setInterval(() => {
+      void api.getJob(jobId).then((current) => {
+        if (cancelled) return
+        setJob(current)
+        if (['done', 'failed', 'cancelled'].includes(current.status)) {
+          setProgress(null)
+          close()
+        }
+      }).catch(() => undefined)
+    }, 15000)
 
     source.onopen = () => setConnected(true)
 
@@ -86,6 +92,7 @@ export function useJobStream(jobId: string | undefined) {
 
     return () => {
       cancelled = true
+      clearInterval(reconcile)
       source.close()
       sourceRef.current = null
     }

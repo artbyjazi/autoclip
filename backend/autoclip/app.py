@@ -134,7 +134,9 @@ def _mount_frontend(app: FastAPI) -> None:
         if full_path.startswith("api/"):
             return JSONResponse(status_code=404, content={"detail": "Not found."})
 
-        candidate = directory / full_path
+        candidate = (directory / full_path).resolve()
+        if not candidate.is_relative_to(directory.resolve()):
+            return JSONResponse(status_code=404, content={"detail": "Not found."})
         if full_path and candidate.is_file():
             return FileResponse(candidate)
 

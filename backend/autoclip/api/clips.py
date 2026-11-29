@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import asdict
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
@@ -17,7 +18,7 @@ from ..pipeline import captions as captions_module
 from ..pipeline import export as export_module
 from ..pipeline.reframe import ReframeConfig, build_crop_path
 from ..pipeline.reframe.croppath import CropPath, centre_crop
-from ..pipeline.resources import serialized
+from ..pipeline.resources import clip_serialized, serialized
 from ..pipeline.runner import JobWorkspace
 from ..pipeline.transcript import Transcript, Word
 from .schemas import (
@@ -83,8 +84,28 @@ async def clip_words(clip_id: str) -> list[WordOut]:
     return [WordOut(text=w.text, start=w.start, end=w.end, speaker=w.speaker) for w in words]
 
 
+@router.get("/clips/{clip_id}/caption-plan")
+@clip_serialized
+async def caption_plan(clip_id: str) -> dict:
+    clip = await asyncio.to_thread(store.get_clip, clip_id)
+    if clip is None:
+        raise HTTPException(status_code=404, detail="Clip not found.")
+    metadata = await asyncio.to_thread(_clip_out, clip)
+    style = captions_module.get_style(metadata.caption_style)
+    words = [Word(**word.model_dump()) for word in await clip_words(clip_id)]
+    edit = await asyncio.to_thread(store.get_clip_edit, clip_id)
+    width, height = export_module.ratio_dimensions(metadata.ratio)
+    groups = captions_module.display_groups(
+        words,
+        style,
+        width=width,
+        height=height,
+        cleanup=not (edit is not None and edit.edited_words is not None),
+    )
+    return {"groups": [[asdict(word) for word in group.words] for group in groups]}
+
+
 @router.get("/clips/{clip_id}/crop-path")
-@serialized
 async def clip_crop_path(clip_id: str) -> dict:
     """The computed crop path for a clip, so the preview can match the export.
 
@@ -104,6 +125,22 @@ async def clip_crop_path(clip_id: str) -> dict:
         raise HTTPException(status_code=404, detail="No crop path for this clip yet.")
 
     job = await asyncio.to_thread(store.get_job, clip.job_id)
+    edit = await asyncio.to_thread(store.get_clip_edit, clip_id)
+    ratio = edit.ratio if edit else job.settings.get("export", {}).get("ratio", "9:16")
+    try:
+        path = await asyncio.to_thread(CropPath.load, cached)
+        if path.matches(clip.start_s, clip.end_s, ratio):
+            return path.to_dict()
+    except (OSError, ValueError, KeyError):
+        pass
+    return await _refresh_crop_path(clip_id)
+
+
+@clip_serialized
+@serialized
+async def _refresh_crop_path(clip_id: str) -> dict:
+    clip = await asyncio.to_thread(store.get_clip, clip_id)
+    job = await asyncio.to_thread(store.get_job, clip.job_id)
     source = await asyncio.to_thread(store.get_source, job.source_id)
     edit = await asyncio.to_thread(store.get_clip_edit, clip_id)
     ratio = edit.ratio if edit else job.settings.get("export", {}).get("ratio", "9:16")
@@ -113,7 +150,7 @@ async def clip_crop_path(clip_id: str) -> dict:
 
 
 @router.patch("/clips/{clip_id}", response_model=ClipOut)
-@serialized
+@clip_serialized
 async def patch_clip(clip_id: str, payload: ClipPatchIn) -> ClipOut:
     """Trim, retitle, or keep/discard a clip.
 
@@ -123,6 +160,7 @@ async def patch_clip(clip_id: str, payload: ClipPatchIn) -> ClipOut:
     clip = await asyncio.to_thread(store.get_clip, clip_id)
     if clip is None:
         raise HTTPException(status_code=404, detail="Clip not found.")
+    await _ensure_editable(clip)
 
     start_s = payload.start_s if payload.start_s is not None else clip.start_s
     end_s = payload.end_s if payload.end_s is not None else clip.end_s
@@ -177,12 +215,13 @@ async def patch_clip(clip_id: str, payload: ClipPatchIn) -> ClipOut:
 
 
 @router.patch("/clips/{clip_id}/captions", response_model=ClipOut)
-@serialized
+@clip_serialized
 async def patch_captions(clip_id: str, payload: CaptionPatchIn) -> ClipOut:
     """Store word-level caption edits and style choices for a clip."""
     clip = await asyncio.to_thread(store.get_clip, clip_id)
     if clip is None:
         raise HTTPException(status_code=404, detail="Clip not found.")
+    await _ensure_editable(clip)
 
     if payload.caption_style is not None:
         try:
@@ -213,6 +252,7 @@ async def patch_captions(clip_id: str, payload: CaptionPatchIn) -> ClipOut:
 
 
 @router.post("/clips/{clip_id}/export", response_model=ExportOut, status_code=201)
+@clip_serialized
 @serialized
 async def export_clip(clip_id: str, payload: ExportRequestIn) -> ExportOut:
     """Render one clip and return its download link."""
@@ -237,6 +277,7 @@ async def export_clip(clip_id: str, payload: ExportRequestIn) -> ExportOut:
 
     settings = load_settings()
     settings.export.write_srt = payload.write_srt
+    edit = await asyncio.to_thread(store.get_clip_edit, clip_id)
 
     workspace = JobWorkspace(clip.job_id)
     crop_path = await asyncio.to_thread(_crop_path_for, workspace, clip, source, payload.ratio)
@@ -259,6 +300,7 @@ async def export_clip(clip_id: str, payload: ExportRequestIn) -> ExportOut:
         words=words,
         style=style,
         ratio=payload.ratio,
+        words_are_edited=bool(edit is not None and edit.edited_words is not None),
     )
 
     try:
@@ -354,6 +396,14 @@ def _load_transcript(job_id: str) -> Transcript:
     return Transcript.load(workspace.transcript)
 
 
+async def _ensure_editable(clip) -> None:
+    job = await asyncio.to_thread(store.get_job, clip.job_id)
+    if job and job.status in ("running", "queued"):
+        raise HTTPException(
+            status_code=409, detail="Wait for this clip's job to finish before editing."
+        )
+
+
 def _crop_path_for(workspace: JobWorkspace, clip, source, ratio: str) -> CropPath:
     """Reuse the job's cached crop path, falling back to a centre crop.
 
@@ -362,13 +412,17 @@ def _crop_path_for(workspace: JobWorkspace, clip, source, ratio: str) -> CropPat
     """
     cached = workspace.crop_path(clip.id)
     if cached.exists():
-        path = CropPath.load(cached)
-        if path.matches(clip.start_s, clip.end_s, ratio):
+        try:
+            path = CropPath.load(cached)
+        except (OSError, ValueError, KeyError):
+            path = None
+        if path and path.matches(clip.start_s, clip.end_s, ratio):
             return path
         # Legacy paths carry no revision information. Recompute when a
         # transcript is available rather than guessing their source interval.
         if (
-            path.ratio is None
+            path is not None
+            and path.ratio is None
             and not clip.user_trimmed
             and not workspace.transcript.exists()
             and ratio == "9:16"

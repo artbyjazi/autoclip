@@ -1,5 +1,72 @@
 # AutoClip local pipeline investigation
 
+## Editorial pass 3: multilingual validation and selection (2026-11-29)
+
+Hook comparison now normalizes Unicode while retaining combining marks and
+all lexical fragments in each ASR timing token. Hindi, mixed-language hooks,
+curly apostrophes and decomposed accented text no longer fail exact matching
+because of tokenization. Sentence/clause boundaries recognize Hindi danda,
+CJK and Arabic punctuation. Raw transcript words and timings are unchanged.
+
+Validate the provider's hook against its original indices before sentence
+snapping; after restoring context, store the actual refined opening as the
+clip hook. A genuinely shifted hook is still rejected. Validate/refine every
+proposal before deduplication, so an invalid high-score proposal cannot erase
+a valid overlapping alternative. Diagnostics include refined word/time ranges
+and distinguish duplicate proposals from the final rank limit.
+
+The versioned `highlight_v2` prompt includes measured word start/end times,
+detected transcript language,
+and observable quality warnings. Hooks must retain their source language.
+The prompt recognizes jokes/exchanges as possible payoffs, alongside advice
+and explanations. Out-of-window indices trigger the existing schema-repair
+retry instead of silently being expanded to cover an entire window.
+
+Ollama windows are limited to 120 timing tokens / 120 seconds, with bounded
+overlap, to reduce context pressure on the 4 GB setup. Hosted windows have a
+1200-word ceiling. This may increase the number of local requests on long
+videos; it is not a speed optimization or a larger model/context allocation.
+No dependencies, paid reranking calls or GPU settings were added.
+
+Quality warnings flag replacement characters, runs of at least four repeated
+words, missing sentence punctuation and timings over three seconds. They are
+reported in progress/logs and local highlight diagnostics, not treated as
+accuracy estimates or automatic rejection. Intentional short repetitions no
+longer receive the old blanket transcription penalty.
+
+Read-only checks on the failed Hindi transcript found replacement characters,
+up to 17 consecutive repeated words and 7 tokens longer than three seconds.
+The forced-English transcript had up to 12 consecutive repetitions. These
+symptoms still require source/transcript review; selection fixes cannot
+reconstruct missing or incorrect speech.
+
+Boundary padding is constrained by adjacent transcript speech. Duration limits
+remove optional room tone before selected speech, preventing a cap from cutting
+the final captioned word. Sentence snapping still uses ASR segments as fallback
+evidence; this pass does not add a full punctuation-restoration model or claim
+that every segment is a complete semantic thought.
+
+The previous prompt returned valid empty output on a local JWST excerpt. The
+new version explicitly accepts coherent explanatory drafts with a weaker hook
+while still rejecting incomplete/filler spans. Extraction defaults to
+temperature 0 to reduce sampling variance (supported callers can override it).
+A live `qwen3:4b-instruct` check on that excerpt accepted one 17.32-second clip
+with an adjusted score of 85 and opening "in order to see the very first
+galaxies". The provider was released in a `finally` block. This single English
+smoke test is not an editorial benchmark or proof of Hindi transcription
+accuracy; the full failed Hindi video was not reprocessed.
+
+Small hardening fixes from the review also enforce resolved-path containment
+for SPA static files, distinguish OpenAI insufficient-quota errors from rate
+limits, limit response-format retries to that parameter, and make the yt-dlp
+updater prefer uv with the active project interpreter and its local solver
+extra. No actual package upgrade or hosted inference was used in validation.
+
+Final verification: 329 fast tests passed (43 slow/e2e/golden deselected),
+24 real-media NASA/JWST pipeline tests passed, and Ruff/whitespace checks
+passed. Ollama `/api/ps` reported zero loaded models after the live local test.
+Commands used the existing environment through `uv run --no-sync`.
+
 ## Reliability pass 2: artifact revisions, exports and cancellation
 
 - Pipeline jobs, manual exports and dependent clip edits now share one
@@ -315,3 +382,61 @@ failed with the captured cuBLAS error and one is marked running from the
 interrupted server process. They were preserved as diagnostic evidence rather
 than silently deleted or rewritten. A normal server restart requeues the
 interrupted row.
+
+## Priority fixes and controlled model comparison — 2026-11-29
+
+The Llama investigation found accepted clips with unverifiable hooks, an
+unfinished ending and a 13-second internal pause. Model age alone does not
+explain quality: the previous Qwen and Llama runs also used different pipeline
+conditions. These changes address observable failures before model tuning.
+
+- Require a hook grounded in the proposed transcript span. Reject missing,
+  fabricated or shifted hooks, unfinished sentence endings, and internal
+  speech gaps over 2.5 seconds. Do not fill the requested count with rejected
+  selections. This is intentionally conservative and can return fewer clips.
+- Retain the exact JWST transcript as a regression fixture, including both
+  problematic Llama proposals and a valid complete selection.
+- Add `autoclip.evaluation`, which freezes transcript, prompt, windows and
+  settings for sequential local Ollama comparisons. Its default is plan-only;
+  `--run` performs inference and releases each model afterward. Reports contain
+  hashes, prompts, rejection decisions, timings and observed runtime placement.
+- Hold resource locks until underlying work finishes even after repeated request
+  cancellation. Serialize edits and exports per clip; ordinary edits and valid
+  cached crop reads no longer wait on unrelated GPU work. Block edits to clips
+  whose own pipeline is still running.
+- Validate settings before persistence and reject invalid providers, caption
+  presets and duration limits before creating jobs.
+- Protect unsaved captions during selection, navigation, trimming and export;
+  provide save/discard controls. Saved manual text bypasses automatic cleanup.
+- Subscribe to job events before reading the initial snapshot, retain terminal
+  events under queue pressure, and reconcile browser progress periodically.
+- Share backend caption cleanup/grouping between saved preview and export.
+  Browser fonts and animation remain an approximation of the libass renderer.
+
+Controlled local test (one English excerpt, words 90–176; temperature zero;
+15–35 seconds; maximum three clips):
+
+| Model | Time | Accepted clips | Errors |
+| --- | --- | --- | --- |
+| `qwen3:4b-instruct` | 41.405 s | 1 | 0 |
+| `llama3.1:8b` | 49.551 s | 0 | 0 |
+
+Both models were unloaded afterward. Ollama reported approximately 2.30/2.33 GB
+GPU residency, respectively, with total runtime sizes of 7.91/9.55 GB. This is
+partial GPU placement, not evidence of full GPU residency; the 4 GB laptop GPU
+remains a constraint. One excerpt is insufficient for a general model ranking.
+The local report is `comparison-results/jwst-excerpt.json` (ignored by Git).
+No paid provider was called and no dependency was added.
+
+Reproduce with the existing uv environment:
+
+```powershell
+uv run --no-sync python -m autoclip.evaluation --transcript tests/fixtures/jwst_editorial.json --first-word 90 --last-word 176 --run --output comparison-results/jwst-excerpt.json
+```
+
+Validation: the final fast suite passed 345 tests (43 deselected).
+Ruff and `git diff --check` passed; the complete caption suite
+passed 39 tests. The frontend TypeScript/Vite production build passed.
+Real-media end-to-end and FFmpeg render tests passed: 43 tests in 98.85 seconds,
+using the existing NASA/JWST video and a scripted LLM answer. This verifies the
+rendering pipeline independently of the live Ollama comparison above.

@@ -163,14 +163,20 @@ class TestDetectionLoop:
         with pytest.raises(ProviderError, match="malformed clip data twice"):
             await provider.detect_highlights(window, DetectionConfig())
 
-    async def test_indices_are_clamped_into_the_window(self) -> None:
+    async def test_out_of_window_indices_get_repair_feedback(self) -> None:
         window = TranscriptWindow(text="x", first_word=100, last_word=200)
-        provider = ScriptedProvider(['{"clips":[{"start_word_index":0,"end_word_index":9999}]}'])
+        provider = ScriptedProvider(
+            [
+                '{"clips":[{"start_word_index":0,"end_word_index":9999}]}',
+                '{"clips":[{"start_word_index":110,"end_word_index":180}]}',
+            ]
+        )
 
         result = await provider.detect_highlights(window, DetectionConfig())
 
-        assert result.clips[0].start_word_index == 100
-        assert result.clips[0].end_word_index == 200
+        assert result.clips[0].start_word_index == 110
+        assert result.clips[0].end_word_index == 180
+        assert "outside transcript window" in provider.prompts[1]
 
     async def test_zero_length_candidates_are_dropped(self, window: TranscriptWindow) -> None:
         provider = ScriptedProvider(
@@ -195,6 +201,15 @@ class TestDetectionLoop:
 
 
 class TestRegistry:
+    def test_quota_and_parameter_failures_are_not_misclassified(self):
+        from autoclip.providers.openai_provider import _is_unsupported_parameter, _translate
+
+        assert "no remaining quota" in str(
+            _translate(RuntimeError("429 insufficient_quota"), "openai", "test")
+        )
+        assert not _is_unsupported_parameter(RuntimeError("unsupported temperature"))
+        assert _is_unsupported_parameter(RuntimeError("unsupported response_format"))
+
     @pytest.mark.parametrize("model", ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-4o"])
     async def test_openai_sampling_compatibility(self, model, monkeypatch) -> None:
         from types import SimpleNamespace
@@ -210,9 +225,7 @@ class TestRegistry:
             )
 
         provider = OpenAIProvider(model, api_key="test")
-        client = SimpleNamespace(
-            chat=SimpleNamespace(completions=SimpleNamespace(create=create))
-        )
+        client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
         monkeypatch.setattr(provider, "_client", lambda: client)
         await provider._complete("system", "user", DetectionConfig())
         assert ("temperature" in requests[0]) == (model == "gpt-4o")

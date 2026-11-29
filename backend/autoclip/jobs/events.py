@@ -52,6 +52,7 @@ class EventBroker:
         self._subscribers: dict[str, set[asyncio.Queue[Event]]] = {}
         self._loop: asyncio.AbstractEventLoop | None = None
         self._lock = asyncio.Lock()
+        self._terminal_queues: set[asyncio.Queue[Event]] = set()
 
     def bind_loop(self, loop: asyncio.AbstractEventLoop) -> None:
         """Record the loop that owns the subscriber queues.
@@ -74,39 +75,50 @@ class EventBroker:
 
     def _publish_on_loop(self, event: Event) -> None:
         for queue in tuple(self._subscribers.get(event.job_id, ())):
+            if queue in self._terminal_queues:
+                continue
             try:
                 queue.put_nowait(event)
             except asyncio.QueueFull:
-                # The client isn't keeping up. Losing an intermediate progress
-                # frame is harmless; the next one carries the current state.
-                log.debug("Dropped an event for a slow subscriber on job %s.", event.job_id)
+                queue.get_nowait()
+                queue.put_nowait(event)
+            if event.type in ("done", "failed", "cancelled"):
+                self._terminal_queues.add(queue)
 
     # -- subscribing -------------------------------------------------------
 
-    async def subscribe(self, job_id: str) -> AsyncIterator[Event]:
-        """Yield events for ``job_id`` until the client disconnects."""
+    @contextlib.asynccontextmanager
+    async def listen(self, job_id: str):
+        """Register before reading a database snapshot, closing the race gap."""
         queue: asyncio.Queue[Event] = asyncio.Queue(maxsize=QUEUE_SIZE)
         async with self._lock:
             self._subscribers.setdefault(job_id, set()).add(queue)
-
         try:
-            while True:
-                try:
-                    event = await asyncio.wait_for(queue.get(), timeout=HEARTBEAT_S)
-                except TimeoutError:
-                    yield Event(type="heartbeat", job_id=job_id)
-                    continue
-
-                yield event
-                if event.type in ("done", "failed", "cancelled"):
-                    return
+            yield queue
         finally:
             async with self._lock:
+                self._terminal_queues.discard(queue)
                 subscribers = self._subscribers.get(job_id)
                 if subscribers is not None:
                     subscribers.discard(queue)
                     if not subscribers:
                         self._subscribers.pop(job_id, None)
+
+    async def events(self, queue: asyncio.Queue[Event], job_id: str) -> AsyncIterator[Event]:
+        while True:
+            try:
+                event = await asyncio.wait_for(queue.get(), timeout=HEARTBEAT_S)
+            except TimeoutError:
+                yield Event(type="heartbeat", job_id=job_id)
+                continue
+            yield event
+            if event.type in ("done", "failed", "cancelled"):
+                return
+
+    async def subscribe(self, job_id: str) -> AsyncIterator[Event]:
+        async with self.listen(job_id) as queue:
+            async for event in self.events(queue, job_id):
+                yield event
 
     def subscriber_count(self, job_id: str) -> int:
         return len(self._subscribers.get(job_id, ()))
