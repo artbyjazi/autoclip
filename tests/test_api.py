@@ -29,12 +29,14 @@ def client(autoclip_home, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClien
 
 
 @pytest.fixture
-def source() -> Source:
+def source(tmp_path) -> Source:
+    media = tmp_path / "video.mp4"
+    media.write_bytes(b"test-source")
     return store.create_source(
         Source(
             id=new_id(),
             type="upload",
-            path="C:/media/video.mp4",
+            path=str(media),
             title="Test source",
             duration_s=600.0,
             width=1920,

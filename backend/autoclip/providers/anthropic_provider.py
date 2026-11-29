@@ -74,17 +74,17 @@ class AnthropicProvider(LLMProvider):
             )
         try:
             client = self._client()
-            await client.messages.create(
-                model=self.model,
-                max_tokens=1,
-                messages=[{"role": "user", "content": "ok"}],
-            )
+            async with client:
+                await client.models.retrieve(self.model)
         except Exception as exc:
             return ProviderStatus(
                 name=self.name, available=False, detail=str(exc)[:200], models=SUGGESTED_MODELS
             )
         return ProviderStatus(
-            name=self.name, available=True, detail=self.model, models=SUGGESTED_MODELS
+            name=self.name,
+            available=True,
+            detail=f"{self.model}: authenticated; generation not tested",
+            models=SUGGESTED_MODELS,
         )
 
 

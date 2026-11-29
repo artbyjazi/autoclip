@@ -394,7 +394,20 @@ def _build_ass_style(style: CaptionStyle, *, height: int, scale: float) -> pysub
 
 def _text_of(word: Word, style: CaptionStyle) -> str:
     text = word.text.strip()
-    return text.upper() if style.all_caps else text
+    text = text.upper() if style.all_caps else text
+    # libass accepts escaped braces but does not escape a backslash with another
+    # backslash. An invisible word joiner prevents user backslashes forming
+    # escape sequences, while retaining their visible glyph.
+    return "".join(
+        "\\\u2060"
+        if char == "\\"
+        else "\\" + char
+        if char in "{}"
+        else " "
+        if char in "\r\n\t"
+        else char
+        for char in text
+    )
 
 
 def _event(start_s: float, end_s: float, text: str, offset: float) -> pysubs2.SSAEvent:
@@ -482,15 +495,23 @@ def write_ass(
 
 def write_srt(path: Path, words: list[Word], *, time_offset_s: float = 0.0, cleanup=True) -> Path:
     """Write a plain .srt sidecar — for platforms that want an upload-time file."""
-    subs = pysubs2.SSAFile()
-    for group in group_words(clean_display_words(words) if cleanup else words, max_words=8):
-        subs.events.append(
-            pysubs2.SSAEvent(
-                start=pysubs2.make_time(s=max(0.0, group.start - time_offset_s)),
-                end=pysubs2.make_time(s=max(0.0, group.end - time_offset_s)),
-                text=group.text,
-            )
-        )
+    from html import escape
+
+    def timestamp(seconds: float) -> str:
+        milliseconds = round(max(0, seconds - time_offset_s) * 1000)
+        seconds, milliseconds = divmod(milliseconds, 1000)
+        minutes, seconds = divmod(seconds, 60)
+        hours, minutes = divmod(minutes, 60)
+        return f"{hours:02}:{minutes:02}:{seconds:02},{milliseconds:03}"
+
+    blocks = []
+    for index, group in enumerate(
+        group_words(clean_display_words(words) if cleanup else words, max_words=8), 1
+    ):
+        # Avoid an ASS -> SRT conversion: it interprets literal braces and
+        # backslashes as subtitle markup and silently changes user text.
+        text = escape(" ".join(group.text.splitlines()), quote=False)
+        blocks.append(f"{index}\n{timestamp(group.start)} --> {timestamp(group.end)}\n{text}\n")
     path.parent.mkdir(parents=True, exist_ok=True)
-    subs.save(str(path), encoding="utf-8", format_="srt")
+    path.write_text("\n".join(blocks), encoding="utf-8")
     return path

@@ -280,3 +280,25 @@ class TestDisplayCleanup:
     def test_glossary_cleanup_preserves_sentence_punctuation(self) -> None:
         words = evenly_spaced(["JWST."])
         assert captions.clean_display_words(words)[0].text == "JWST."
+
+    @pytest.mark.parametrize("style_key", ["boxed", "bold_pop", "karaoke_fill"])
+    def test_caption_text_cannot_inject_ass_tags(self, style_key):
+        words = evenly_spaced([r"{\p1}", r"literal\Ntext", "braces{}"])
+        subs = captions.build_ass(
+            words, captions.get_style(style_key), width=1080, height=1920, cleanup=False
+        )
+        assert subs.events
+        assert any(r"\{" in event.text for event in subs.events)
+        for event in subs.events:
+            assert r"{\p1}" not in event.text
+            assert r"\N" not in event.text
+
+    def test_literal_backslash_remains_visible_and_srt_preserves_braces(self, tmp_path):
+        text = r"literal\N {braces} <i>text</i>"
+        word = Word(text=text, start=0, end=1)
+        safe = captions._text_of(word, captions.get_style("clean_lower"))
+        assert safe.replace("\u2060", "").replace(r"\{", "{").replace(r"\}", "}") == text
+        path = captions.write_srt(tmp_path / "literal.srt", [word], cleanup=False)
+        content = path.read_text(encoding="utf-8")
+        assert r"literal\N {braces}" in content
+        assert "&lt;i&gt;text&lt;/i&gt;" in content

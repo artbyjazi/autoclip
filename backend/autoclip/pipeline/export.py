@@ -20,6 +20,7 @@ from ..config import ExportSettings
 from ..system import report
 from . import captions as captions_module
 from . import ffmpeg
+from .cache import file_digest as _source_digest
 from .captions import CaptionStyle
 from .reframe.croppath import CropPath, segment_crop_filter
 from .resources import resources
@@ -60,6 +61,7 @@ class ExportRequest:
     ratio: str = "9:16"
     burn_captions: bool = True
     words_are_edited: bool = False
+    has_video: bool = True
 
     @property
     def duration_s(self) -> float:
@@ -96,6 +98,11 @@ def build_video_filtergraph(
 ) -> str:
     """Build the ``-filter_complex`` video chain for one clip."""
     out_w, out_h = ratio_dimensions(request.ratio)
+    if not request.has_video:
+        chain = "setsar=1,format=yuv420p"
+        if request.burn_captions and subtitle_name is not None:
+            chain += f",ass=filename={subtitle_name}:fontsdir={fonts_name}"
+        return f"[1:v]{chain}[vout]"
     segments = request.crop_path.segments
     if not segments:
         raise ExportError("The crop path has no segments.")
@@ -257,10 +264,11 @@ def request_fingerprint(request: ExportRequest, settings: ExportSettings) -> str
     source = request.source.resolve()
     stat = source.stat() if source.exists() else None
     payload = {
-        "version": 1,
+        "version": 2,
         "source": str(source),
         "source_size": stat.st_size if stat else None,
         "source_mtime": stat.st_mtime_ns if stat else None,
+        "source_sha256": _source_digest(source) if stat else None,
         "start": request.start_s,
         "end": request.end_s,
         "crop": request.crop_path.to_dict(),
@@ -269,6 +277,7 @@ def request_fingerprint(request: ExportRequest, settings: ExportSettings) -> str
         "ratio": request.ratio,
         "burn_captions": request.burn_captions,
         "words_are_edited": request.words_are_edited,
+        "has_video": request.has_video,
         "settings": settings.model_dump(),
     }
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
@@ -345,6 +354,16 @@ def _export_clip(
         f"{request.duration_s:.4f}",
         "-i",
         str(request.source),
+    ]
+    if not request.has_video:
+        # A finite background gives audio-only inputs a real video stream.
+        args += [
+            "-f",
+            "lavfi",
+            "-i",
+            f"color=c=0x18181b:s={out_w}x{out_h}:r={settings.output_fps:g}:d={request.duration_s:.4f}",
+        ]
+    args += [
         "-filter_complex",
         filtergraph,
         "-map",

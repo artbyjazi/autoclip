@@ -14,6 +14,7 @@ from .. import paths
 from ..config import load as load_settings
 from ..db import store
 from ..db.models import Export, new_id
+from ..pipeline import cache
 from ..pipeline import captions as captions_module
 from ..pipeline import export as export_module
 from ..pipeline.reframe import ReframeConfig, build_crop_path
@@ -125,13 +126,17 @@ async def clip_crop_path(clip_id: str) -> dict:
         raise HTTPException(status_code=404, detail="No crop path for this clip yet.")
 
     job = await asyncio.to_thread(store.get_job, clip.job_id)
+    source = await asyncio.to_thread(store.get_source, job.source_id)
     edit = await asyncio.to_thread(store.get_clip_edit, clip_id)
     ratio = edit.ratio if edit else job.settings.get("export", {}).get("ratio", "9:16")
+    key = await asyncio.to_thread(_crop_key, JobWorkspace(clip.job_id), clip, source, ratio)
     try:
         path = await asyncio.to_thread(CropPath.load, cached)
-        if path.matches(clip.start_s, clip.end_s, ratio):
+        if path.matches(clip.start_s, clip.end_s, ratio) and await asyncio.to_thread(
+            cache.matches, cached, key
+        ):
             return path.to_dict()
-    except (OSError, ValueError, KeyError):
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         pass
     return await _refresh_crop_path(clip_id)
 
@@ -301,6 +306,7 @@ async def export_clip(clip_id: str, payload: ExportRequestIn) -> ExportOut:
         style=style,
         ratio=payload.ratio,
         words_are_edited=bool(edit is not None and edit.edited_words is not None),
+        has_video=source.has_video,
     )
 
     try:
@@ -404,6 +410,20 @@ async def _ensure_editable(clip) -> None:
         )
 
 
+def _crop_key(workspace: JobWorkspace, clip, source, ratio: str) -> str:
+    if source is None or not Path(source.path).is_file():
+        raise HTTPException(status_code=404, detail="Source media not found.")
+    aspect = {"9:16": (9, 16), "1:1": (1, 1), "16:9": (16, 9)}[ratio]
+    transcript = Transcript.load(workspace.transcript) if workspace.transcript.exists() else None
+    return cache.crop_key(
+        cache.source_key(source),
+        transcript,
+        ReframeConfig(aspect_w=aspect[0], aspect_h=aspect[1]),
+        clip.start_s,
+        clip.end_s,
+    )
+
+
 def _crop_path_for(workspace: JobWorkspace, clip, source, ratio: str) -> CropPath:
     """Reuse the job's cached crop path, falling back to a centre crop.
 
@@ -411,23 +431,15 @@ def _crop_path_for(workspace: JobWorkspace, clip, source, ratio: str) -> CropPat
     original one, so the geometry is recomputed rather than stretched.
     """
     cached = workspace.crop_path(clip.id)
+    key = _crop_key(workspace, clip, source, ratio)
     if cached.exists():
         try:
             path = CropPath.load(cached)
-        except (OSError, ValueError, KeyError):
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
             path = None
-        if path and path.matches(clip.start_s, clip.end_s, ratio):
+        if path and path.matches(clip.start_s, clip.end_s, ratio) and cache.matches(cached, key):
             return path
-        # Legacy paths carry no revision information. Recompute when a
-        # transcript is available rather than guessing their source interval.
-        if (
-            path is not None
-            and path.ratio is None
-            and not clip.user_trimmed
-            and not workspace.transcript.exists()
-            and ratio == "9:16"
-        ):
-            return path
+        # Legacy paths and mismatched content are recomputed.
 
     aspect = {"9:16": (9, 16), "1:1": (1, 1), "16:9": (16, 9)}[ratio]
     if source.has_video and workspace.transcript.exists():
@@ -439,9 +451,10 @@ def _crop_path_for(workspace: JobWorkspace, clip, source, ratio: str) -> CropPat
             config=ReframeConfig(aspect_w=aspect[0], aspect_h=aspect[1]),
         )
     else:
+        width, height = export_module.ratio_dimensions(ratio)
         path = centre_crop(
-            source.width or 1920,
-            source.height or 1080,
+            source.width or width,
+            source.height or height,
             clip.end_s - clip.start_s,
             aspect_w=aspect[0],
             aspect_h=aspect[1],
@@ -450,4 +463,5 @@ def _crop_path_for(workspace: JobWorkspace, clip, source, ratio: str) -> CropPat
     path.source_end_s = clip.end_s
     path.ratio = ratio
     path.save(cached)
+    cache.record(cached, key)
     return path

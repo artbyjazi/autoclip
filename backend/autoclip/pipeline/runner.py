@@ -17,17 +17,18 @@ import json
 import logging
 import wave
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from .. import paths
-from ..config import Settings
+from ..config import ProviderSettings, Settings
 from ..config import load as load_settings
 from ..db import store
 from ..db.models import Clip, Export, Job, Source, new_id, utcnow
 from ..db.models import Transcript as TranscriptRow
 from ..providers import build_provider, detection_config
-from . import Stage, captions, export, ffmpeg, highlights, prepare, transcribe
+from ..providers.base import load_prompt
+from . import Stage, cache, captions, export, ffmpeg, highlights, prepare, transcribe
 from .prepare import Silence
 from .reframe import ReframeConfig, build_crop_path
 from .reframe.croppath import CropPath
@@ -126,6 +127,12 @@ class PipelineRunner:
         self._is_cancelled = is_cancelled or (lambda: False)
         self.workspace = JobWorkspace(job.id)
         self._completed_weight = 0.0
+        self._source_digest: str | None = None
+
+    def _source_key(self) -> str:
+        if self._source_digest is None:
+            self._source_digest = cache.source_key(self.source)
+        return self._source_digest
 
     # -- progress ----------------------------------------------------------
 
@@ -216,8 +223,9 @@ class PipelineRunner:
         self._check_cancelled()
         source_path = Path(self.source.path)
 
+        audio_key = cache.fingerprint(["audio-v1", self._source_key(), prepare.AUDIO_SAMPLE_RATE])
         audio_valid = False
-        if self.workspace.audio.exists():
+        if cache.matches(self.workspace.audio, audio_key):
             try:
                 with wave.open(str(self.workspace.audio)) as audio_file:
                     duration = audio_file.getnframes() / audio_file.getframerate()
@@ -242,11 +250,47 @@ class PipelineRunner:
                 on_progress=self._stage_progress(stage),
                 cancelled=self._is_cancelled,
             )
+            cache.record(self.workspace.audio, audio_key)
 
-        if self.source.has_video and not self.workspace.thumbnails.exists():
-            prepare.generate_thumbnails(
-                source_path, self.workspace.thumbnails, cancelled=self._is_cancelled
+        thumbnail_manifest = self.workspace.root / "thumbnails.json"
+        thumbnail_key = cache.fingerprint(
+            [
+                "thumbnails-v1",
+                self._source_key(),
+                prepare.THUMBNAIL_INTERVAL_S,
+                prepare.THUMBNAIL_WIDTH,
+            ]
+        )
+        thumbnails_valid = cache.matches(thumbnail_manifest, thumbnail_key)
+        if thumbnails_valid:
+            try:
+                expected = json.loads(thumbnail_manifest.read_text(encoding="utf-8"))
+                actual = {
+                    file.name: cache.file_digest(file)
+                    for file in self.workspace.thumbnails.iterdir()
+                    if file.is_file()
+                }
+                thumbnails_valid = bool(actual) and actual == expected
+            except (OSError, ValueError, TypeError):
+                thumbnails_valid = False
+        if self.source.has_video and not thumbnails_valid:
+            # Preserve the old directory until replacement generation succeeds.
+            target = self.workspace.root / f"thumbnails-{new_id()}"
+            prepare.generate_thumbnails(source_path, target, cancelled=self._is_cancelled)
+            if self.workspace.thumbnails.exists():
+                self.workspace.thumbnails.rename(self.workspace.root / f"thumbnails-old-{new_id()}")
+            target.rename(self.workspace.thumbnails)
+            thumbnail_manifest.write_text(
+                json.dumps(
+                    {
+                        file.name: cache.file_digest(file)
+                        for file in self.workspace.thumbnails.iterdir()
+                        if file.is_file()
+                    }
+                ),
+                encoding="utf-8",
             )
+            cache.record(thumbnail_manifest, thumbnail_key)
 
         self._finish_stage(stage)
         return self.workspace.audio
@@ -255,7 +299,15 @@ class PipelineRunner:
         stage = Stage.TRANSCRIBE
         self._check_cancelled()
 
-        if self.workspace.transcript.exists():
+        transcript_key = cache.fingerprint(
+            [
+                "transcript-v1",
+                self._source_key(),
+                cache.file_digest(audio),
+                self.settings.whisper.model_dump(),
+            ]
+        )
+        if cache.matches(self.workspace.transcript, transcript_key):
             log.info("Reusing existing transcript for job %s.", self.job.id)
             transcript = Transcript.load(self.workspace.transcript)
             self._finish_stage(stage)
@@ -277,6 +329,7 @@ class PipelineRunner:
             transcribe.diarize(audio, transcript, hf_token=get_secret(HF_TOKEN_KEY, self.settings))
 
         transcript.save(self.workspace.transcript)
+        cache.record(self.workspace.transcript, transcript_key)
         store.upsert_transcript(
             TranscriptRow(
                 job_id=self.job.id,
@@ -293,7 +346,8 @@ class PipelineRunner:
         return transcript
 
     def _load_or_detect_silences(self, audio: Path) -> list[Silence]:
-        if self.workspace.silences.exists():
+        silence_key = cache.fingerprint(["silences-v1", cache.file_digest(audio)])
+        if cache.matches(self.workspace.silences, silence_key):
             raw = json.loads(self.workspace.silences.read_text(encoding="utf-8"))
             return [Silence(**item) for item in raw]
 
@@ -305,6 +359,7 @@ class PipelineRunner:
             encoding="utf-8",
         )
         temporary.replace(self.workspace.silences)
+        cache.record(self.workspace.silences, silence_key)
         return silences
 
     async def _stage_highlights(
@@ -313,15 +368,37 @@ class PipelineRunner:
         stage = Stage.HIGHLIGHTS
         self._check_cancelled()
 
+        provider_name = self.job.provider or self.settings.active_provider
+        config = detection_config(self.settings)
+        provider_settings = self.settings.providers.get(provider_name, ProviderSettings())
+        highlight_key = cache.fingerprint(
+            [
+                "highlights-v3",
+                asdict(transcript),
+                [asdict(silence) for silence in silences],
+                asdict(config),
+                provider_name,
+                provider_settings.model,
+                provider_settings.base_url,
+                load_prompt(config.prompt_version),
+            ]
+        )
+        selection = self.workspace.root / "selection.json"
         existing = store.list_clips(self.job.id)
-        if existing:
+        if cache.matches(selection, highlight_key) and json.loads(
+            selection.read_text(encoding="utf-8")
+        ) == [clip.id for clip in existing]:
             log.info("Reusing %d existing clips for job %s.", len(existing), self.job.id)
             self._finish_stage(stage)
             return existing
+        if existing:
+            raise PipelineError(
+                "Cached clip inputs changed or lack provenance. Create a new job to regenerate "
+                "clips; existing edits and exports have been preserved.",
+                stage=stage,
+            )
 
-        provider_name = self.job.provider or self.settings.active_provider
         provider = build_provider(provider_name, self.settings)
-        config = detection_config(self.settings)
 
         warnings = transcript.quality_warnings()
         message = f"Finding highlights with {provider.name}"
@@ -355,6 +432,8 @@ class PipelineRunner:
             await provider.release()
 
         store.replace_clips(self.job.id, clips)
+        selection.write_text(json.dumps([clip.id for clip in clips]), encoding="utf-8")
+        cache.record(selection, highlight_key)
         self._finish_stage(stage)
         return clips
 
@@ -378,7 +457,13 @@ class PipelineRunner:
             ratio = edit.ratio if edit else self.settings.export.ratio
             aspect = {"9:16": (9, 16), "1:1": (1, 1), "16:9": (16, 9)}[ratio]
             config = ReframeConfig(aspect_w=aspect[0], aspect_h=aspect[1])
-            path = CropPath.load(cached) if cached.exists() else None
+            crop_key = cache.crop_key(
+                self._source_key(), transcript, config, clip.start_s, clip.end_s
+            )
+            try:
+                path = CropPath.load(cached) if cache.matches(cached, crop_key) else None
+            except (OSError, ValueError, KeyError, TypeError):
+                path = None
             if path is None or not path.matches(clip.start_s, clip.end_s, ratio):
                 crop_paths[clip.id] = build_crop_path(
                     source_path,
@@ -393,6 +478,7 @@ class PipelineRunner:
                 crop_paths[clip.id].source_end_s = clip.end_s
                 crop_paths[clip.id].ratio = ratio
                 crop_paths[clip.id].save(cached)
+                cache.record(cached, crop_key)
             else:
                 crop_paths[clip.id] = path
 
@@ -454,6 +540,7 @@ class PipelineRunner:
                 style=style,
                 ratio=ratio,
                 words_are_edited=bool(edit is not None and edit.edited_words is not None),
+                has_video=self.source.has_video,
             )
             fingerprint = export.request_fingerprint(request, self.settings.export)
             reusable = next(

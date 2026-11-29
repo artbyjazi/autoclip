@@ -19,6 +19,34 @@ from autoclip.providers.base import (
 VALID = '{"clips":[{"start_word_index":10,"end_word_index":50,"title":"T","score":80}]}'
 
 
+async def test_anthropic_health_check_only_retrieves_model_metadata(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from autoclip.providers.anthropic_provider import AnthropicProvider
+
+    retrieve = AsyncMock()
+    generate = AsyncMock(side_effect=AssertionError("Health checks must not generate"))
+
+    class Client:
+        models = SimpleNamespace(retrieve=retrieve)
+        messages = SimpleNamespace(create=generate)
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+    provider = AnthropicProvider(model="test-model", api_key="test-key")
+    monkeypatch.setattr(provider, "_client", Client)
+    status = await provider.health_check()
+    assert status.available
+    assert "generation not tested" in status.detail
+    retrieve.assert_awaited_once_with("test-model")
+    generate.assert_not_called()
+
+
 class ScriptedProvider(LLMProvider):
     """A provider that returns queued responses, for testing the shared loop."""
 

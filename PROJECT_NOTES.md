@@ -440,3 +440,94 @@ passed 39 tests. The frontend TypeScript/Vite production build passed.
 Real-media end-to-end and FFmpeg render tests passed: 43 tests in 98.85 seconds,
 using the existing NASA/JWST video and a scripted LLM answer. This verifies the
 rendering pipeline independently of the live Ollama comparison above.
+
+## Remaining review fixes — 2026-11-29
+
+Addressed all six remaining implementation issues from the follow-up review.
+No dependencies were added, application settings/secrets were not changed, and
+no hosted inference was used for verification.
+
+### Cache provenance and safe retries
+
+Existence-only checks allowed an old WAV, transcript, silence map, selection or
+crop path to survive changed inputs. Versioned atomic cache markers now verify
+artifact contents and the inputs relevant to each stage: source SHA-256,
+Whisper settings, audio, transcript (including segments and language), detection
+settings, provider/model/endpoint, prompt contents, clip bounds and reframing
+configuration. Thumbnail manifests also verify the actual files. Export
+fingerprints now include source content, audio-only mode and renderer version.
+Hashing streams files in 1 MB chunks to bound memory use.
+
+Legacy intermediates without provenance are rebuilt. If existing clips would
+need replacement, the runner stops with an instruction to create a new job;
+existing clips, titles, edits and exports are preserved. Matching retries still
+reuse reviewed selections and completed exports. An empty successful selection
+is also cached, avoiding an unnecessary repeated model request.
+
+### Review requests and faithful preview
+
+Review state is scoped to its job ID, and initial requests ignore responses
+after cleanup. Caption, ratio and trim mutations block competing edits/selection
+until completion. Router-level navigation is blocked while captions are dirty
+or being saved, including browser back and the application header links.
+
+After a successful export, the player switches to that actual rendered file
+with clip-relative timing and no duplicate browser caption/crop overlays. Users
+can return to the source preview. Content edits invalidate the rendered preview;
+the source view explicitly identifies its caption appearance as approximate.
+This provides exact libass fonts, animation, audio and framing for final review
+without adding a browser subtitle engine or rendering twice.
+
+### Literal subtitles and audio-only sources
+
+User text previously entered ASS override syntax directly, and the ASS-to-SRT
+conversion could discard literal braces or interpret backslash sequences.
+ASS text now escapes braces and places an invisible word joiner after literal
+backslashes, preventing escape interpretation while retaining the visible
+backslash glyph. Generated styling tags remain separate. SRT is written as
+plain timed text with HTML metacharacters escaped, preserving literal braces
+and backslashes. The implementation follows the actual
+[libass escape parser](https://github.com/libass/libass/blob/master/libass/ass_parse.c).
+
+Audio-only export previously referenced a nonexistent `[0:v]` stream. It now
+uses a finite dark background at the requested aspect ratio/frame rate, burns
+captions onto it and maps the original audio. The background bypasses source
+crop geometry. Both automatic pipeline exports and review-page exports carry
+the source's video capability into the renderer.
+
+### Provider connectivity checks
+
+Anthropic health checks previously generated a one-token response. They now
+retrieve model metadata and close the client, using the documented
+[model retrieval endpoint](https://platform.claude.com/docs/en/api/http/models/retrieve).
+The status explicitly says generation was not tested. Tests mock the service
+and assert that message generation is never called; no real paid credentials
+were used.
+
+### Expanded local model checks and validation
+
+Added two controlled passages to the earlier comparison. Each model receives
+the same frozen prompt/window/settings for each passage (15–35 seconds,
+temperature zero, up to three clips).
+
+| Passage (word indices) | Qwen seconds / accepted | Llama seconds / accepted |
+| --- | --- | --- |
+| Opening, 0–89 | 33.641 / 0 | 53.503 / 0 |
+| Infrared explanation, 90–176 (previous pass) | 41.405 / 1 | 49.551 / 0 |
+| Research, 292–381 | 24.389 / 0 | 56.531 / 0 |
+
+All six model runs had zero provider errors. Rejections include unverifiable
+hooks and invalid duration/boundaries. Ollama `/api/ps` was empty after the new
+runs. Reports are in the ignored `comparison-results/` directory. These three
+passages come from one English NASA/JWST video; they expose contract failures
+but do not establish general editorial quality across genres or languages.
+Model output quality remains dependent on source material and instruction
+following; these fixes do not promise a clip from every video.
+
+- Fast regression suite: **355 passed**, 47 deselected.
+- Real-media end-to-end and render suite: **47 passed** in 109.22 seconds.
+- Final literal-caption renderer check: **1 passed** after the backslash fix.
+- Final background-only graph checks: **3 passed**, covering all aspect ratios.
+- Ruff, formatting, whitespace checks and frontend TypeScript/Vite build passed.
+- Live browser interaction could not be verified because the browser access
+  host was unavailable; the frontend was checked through its production build.

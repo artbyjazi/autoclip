@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useBlocker, useParams } from 'react-router-dom'
 
 import {
   api,
@@ -20,6 +20,12 @@ const RATIOS = ['9:16', '1:1', '16:9'] as const
 
 export function Review() {
   const { jobId } = useParams()
+  // Remount all request-owned state when the route changes. Late responses
+  // from an old job cannot update the newly mounted review.
+  return <JobReview key={jobId} jobId={jobId} />
+}
+
+function JobReview({ jobId }: { jobId: string | undefined }) {
   const [job, setJob] = useState<Job | null>(null)
   const [clips, setClips] = useState<Clip[]>([])
   const [styles, setStyles] = useState<CaptionStyle[]>([])
@@ -31,6 +37,14 @@ export function Review() {
   const [savingWords, setSavingWords] = useState(false)
   const [exporting, setExporting] = useState<Set<string>>(new Set())
   const [error, setError] = useState<Error | null>(null)
+  const [renderedPreview, setRenderedPreview] = useState<{ id: string; url: string } | null>(null)
+  const blocker = useBlocker(wordsDirty || savingWords)
+
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return
+    setError(new Error('Save or discard caption edits before leaving this review.'))
+    blocker.reset()
+  }, [blocker])
 
   useEffect(() => {
     if (!wordsDirty) return
@@ -43,8 +57,8 @@ export function Review() {
   }, [wordsDirty])
 
   const requireSavedWords = () => {
-    if (!wordsDirty && !savingWords) return true
-    setError(new Error('Save or discard caption edits before switching clips, trimming, or exporting.'))
+    if (!wordsDirty && !savingWords && exporting.size === 0) return true
+    setError(new Error('Save or discard caption edits and wait for rendering before switching clips, trimming, or exporting.'))
     return false
   }
 
@@ -64,20 +78,27 @@ export function Review() {
 
   useEffect(() => {
     if (!jobId) return
+    let cancelled = false
     void Promise.all([api.getJob(jobId), api.listClips(jobId), api.captionStyles()])
       .then(([loadedJob, loadedClips, loadedStyles]) => {
+        if (cancelled) return
         setJob(loadedJob)
         setClips(loadedClips)
         setStyles(loadedStyles)
-        setSelectedId((current) => current ?? loadedClips[0]?.id ?? null)
+        setSelectedId(loadedClips[0]?.id ?? null)
       })
-      .catch((err) => setError(err as Error))
+      .catch((err) => { if (!cancelled) setError(err as Error) })
+    return () => { cancelled = true }
   }, [jobId])
 
   const selected = useMemo(
     () => clips.find((clip) => clip.id === selectedId) ?? null,
     [clips, selectedId],
   )
+
+  useEffect(() => { setRenderedPreview(null) },
+    [selected?.id, selected?.start_s, selected?.end_s, selected?.ratio,
+      selected?.caption_style, wordsDirty])
 
   useEffect(() => {
     if (!selected) return
@@ -129,10 +150,13 @@ export function Review() {
 
   const commitTrim = async (start: number, end: number) => {
     if (!selected || !requireSavedWords()) return
+    setSavingWords(true)
     try {
       patchClip(await api.patchClip(selected.id, { start_s: start, end_s: end }))
     } catch (err) {
       setError(err as Error)
+    } finally {
+      setSavingWords(false)
     }
   }
 
@@ -151,18 +175,26 @@ export function Review() {
   }
 
   const setStyle = async (clip: Clip, styleKey: string) => {
+    if (!requireSavedWords()) return
+    setSavingWords(true)
     try {
       patchClip(await api.patchCaptions(clip.id, { caption_style: styleKey }))
     } catch (err) {
       setError(err as Error)
+    } finally {
+      setSavingWords(false)
     }
   }
 
   const setRatio = async (clip: Clip, ratio: string) => {
+    if (!requireSavedWords()) return
+    setSavingWords(true)
     try {
       patchClip(await api.patchCaptions(clip.id, { ratio }))
     } catch (err) {
       setError(err as Error)
+    } finally {
+      setSavingWords(false)
     }
   }
 
@@ -171,8 +203,9 @@ export function Review() {
     setExporting((current) => new Set(current).add(clip.id))
     setError(null)
     try {
-      await api.exportClip(clip.id, clip.ratio, clip.caption_style)
+      const rendered = await api.exportClip(clip.id, clip.ratio, clip.caption_style)
       patchClip(await api.getClip(clip.id))
+      setRenderedPreview({ id: clip.id, url: rendered.download_url })
     } catch (err) {
       setError(err as Error)
     } finally {
@@ -264,15 +297,26 @@ export function Review() {
             {selected && jobId && (
               <>
                 <ClipPlayer
-                  src={api.mediaUrl(jobId)}
-                  startS={selected.start_s}
-                  endS={selected.end_s}
-                  words={words}
-                  style={activeStyle}
+                  key={renderedPreview?.id === selected.id ? renderedPreview.url : selected.id}
+                  src={renderedPreview?.id === selected.id ? renderedPreview.url : api.mediaUrl(jobId)}
+                  startS={renderedPreview?.id === selected.id ? 0 : selected.start_s}
+                  endS={renderedPreview?.id === selected.id ? selected.duration_s : selected.end_s}
+                  words={renderedPreview?.id === selected.id ? [] : words}
+                  style={renderedPreview?.id === selected.id ? undefined : activeStyle}
                   ratio={selected.ratio}
-                  cropPath={cropPath}
-                  captionGroups={captionGroups}
+                  cropPath={renderedPreview?.id === selected.id ? null : cropPath}
+                  captionGroups={renderedPreview?.id === selected.id ? [] : captionGroups}
                 />
+                <p className="text-xs text-ink-500">
+                  {renderedPreview?.id === selected.id
+                    ? 'Playing the actual export, including rendered captions and framing.'
+                    : 'Source preview: caption appearance is approximate. Export to review the actual render.'}
+                </p>
+                {renderedPreview?.id === selected.id && (
+                  <button className="btn btn-ghost" onClick={() => setRenderedPreview(null)}>
+                    Return to source preview
+                  </button>
+                )}
                 <TrimBar
                   words={words}
                   startS={selected.start_s}
@@ -309,7 +353,7 @@ export function Review() {
                     setWordsDirty(true)
                   }}
                   onSave={saveWords}
-                  saving={savingWords}
+                  saving={savingWords || exporting.size > 0}
                   dirty={wordsDirty}
                 />
 
