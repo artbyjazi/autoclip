@@ -291,6 +291,60 @@ class TestJobs:
 
 
 class TestClips:
+    def test_split_layout_is_validated_persisted_and_preserved(self, client, job_with_clips):
+        clip = store.list_clips(job_with_clips.id)[0]
+        url = f"/api/clips/{clip.id}"
+        layout = {
+            "mode": "split",
+            "facecam": {"x": 0, "y": 0, "width": 0.25, "height": 0.3},
+            "gameplay": {"x": 0, "y": 0, "width": 1, "height": 1},
+            "top_fraction": 0.4,
+        }
+        result = client.put(url + "/layout", json={"layout": layout})
+        assert result.status_code == 200
+        assert result.json()["ratio"] == "9:16"
+        assert client.get(url).json()["layout"] == layout
+        result = client.patch(url + "/captions", json={"caption_style": "clean_lower"})
+        assert result.json()["layout"] == layout
+        assert client.patch(url + "/captions", json={"ratio": "1:1"}).status_code == 400
+        invalid = {**layout, "facecam": {"x": 0.9, "y": 0, "width": 0.3, "height": 0.3}}
+        assert client.put(url + "/layout", json={"layout": invalid}).status_code == 422
+        assert client.get(url).json()["layout"] == layout
+        assert client.put(url + "/layout", json={"layout": None}).json()["layout"] is None
+
+    def test_split_export_uses_saved_regions_without_face_tracking(
+        self, client, job_with_clips, monkeypatch
+    ):
+        from autoclip.api import clips as module
+        from autoclip.pipeline.runner import JobWorkspace
+        from autoclip.pipeline.transcript import Transcript, Word
+
+        clip = store.list_clips(job_with_clips.id)[0]
+        Transcript(words=[Word("Hello", 60, 61)] * 200).save(JobWorkspace(clip.job_id).transcript)
+        layout = {
+            "mode": "split",
+            "facecam": {"x": 0, "y": 0, "width": 0.25, "height": 0.3},
+            "gameplay": {"x": 0, "y": 0, "width": 1, "height": 1},
+            "top_fraction": 0.4,
+        }
+        assert (
+            client.put(f"/api/clips/{clip.id}/layout", json={"layout": layout}).status_code == 200
+        )
+        monkeypatch.setattr(
+            module, "_crop_path_for", lambda *args: pytest.fail("split layout must not track faces")
+        )
+        rendered = []
+
+        def render(request, **kwargs):
+            rendered.append(request.layout.model_dump())
+            request.destination.parent.mkdir(parents=True, exist_ok=True)
+            request.destination.write_bytes(b"rendered")
+
+        monkeypatch.setattr(module.export_module, "export_clip", render)
+        response = client.post(f"/api/clips/{clip.id}/export", json={"ratio": "9:16"})
+        assert response.status_code == 201
+        assert rendered == [layout]
+
     def test_reexports_have_distinct_paths_and_preserve_old_files(
         self, client, job_with_clips, monkeypatch
     ):

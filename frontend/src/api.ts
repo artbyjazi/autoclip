@@ -74,6 +74,9 @@ export interface ExportRecord {
 
 export type ClipStatus = 'candidate' | 'kept' | 'discarded' | 'exported'
 
+export interface LayoutRegion { x: number; y: number; width: number; height: number }
+export interface SplitLayout { mode: 'split'; facecam: LayoutRegion; gameplay: LayoutRegion; top_fraction: number }
+
 export interface Clip {
   id: string
   job_id: string
@@ -93,6 +96,7 @@ export interface Clip {
   visual_review_status: 'pending' | 'reviewed' | 'issue_found'
   caption_style: string
   ratio: string
+  layout: SplitLayout | null
   exports: ExportRecord[]
 }
 
@@ -295,6 +299,9 @@ export const api = {
   getCropPath: (clipId: string) => request<CropPath>(`/api/clips/${clipId}/crop-path`),
   getClipWords: (clipId: string) => request<Word[]>(`/api/clips/${clipId}/words`),
   getCaptionPlan: (clipId: string) => request<{ groups: Word[][] }>(`/api/clips/${clipId}/caption-plan`),
+  setLayout: (clipId: string, layout: SplitLayout | null) => request<Clip>(`/api/clips/${clipId}/layout`, {
+    method: 'PUT', body: JSON.stringify({ layout }),
+  }),
 
   patchClip: (
     clipId: string,

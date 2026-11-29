@@ -17,6 +17,7 @@ from ..db.models import Export, new_id
 from ..pipeline import cache
 from ..pipeline import captions as captions_module
 from ..pipeline import export as export_module
+from ..pipeline.layout import SplitLayout
 from ..pipeline.reframe import ReframeConfig, build_crop_path
 from ..pipeline.reframe.croppath import CropPath, centre_crop
 from ..pipeline.resources import clip_serialized, serialized
@@ -29,6 +30,7 @@ from .schemas import (
     ClipPatchIn,
     ExportOut,
     ExportRequestIn,
+    LayoutPatchIn,
     WordOut,
 )
 
@@ -236,6 +238,8 @@ async def patch_captions(clip_id: str, payload: CaptionPatchIn) -> ClipOut:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     existing = await asyncio.to_thread(store.get_clip_edit, clip_id)
+    if existing and existing.layout and payload.ratio and payload.ratio != "9:16":
+        raise HTTPException(status_code=400, detail="Disable split layout before changing ratio.")
     defaults = await asyncio.to_thread(_clip_out, clip)
     from ..db.models import ClipEdit
 
@@ -248,6 +252,7 @@ async def patch_captions(clip_id: str, payload: CaptionPatchIn) -> ClipOut:
         ),
         caption_style=payload.caption_style or defaults.caption_style,
         ratio=payload.ratio or defaults.ratio,
+        layout=existing.layout if existing else None,
     )
     await asyncio.to_thread(store.upsert_clip_edit, edit)
     if clip.visual_review_required:
@@ -257,6 +262,38 @@ async def patch_captions(clip_id: str, payload: CaptionPatchIn) -> ClipOut:
         await asyncio.to_thread(store.update_clip, clip_id, status="candidate")
         clip.status = "candidate"
 
+    return await asyncio.to_thread(_clip_out, clip)
+
+
+@router.put("/clips/{clip_id}/layout", response_model=ClipOut)
+@clip_serialized
+async def put_layout(clip_id: str, payload: LayoutPatchIn) -> ClipOut:
+    from ..db.models import ClipEdit
+
+    clip = await asyncio.to_thread(store.get_clip, clip_id)
+    if clip is None:
+        raise HTTPException(status_code=404, detail="Clip not found.")
+    await _ensure_editable(clip)
+    job = await asyncio.to_thread(store.get_job, clip.job_id)
+    source = await asyncio.to_thread(store.get_source, job.source_id)
+    if payload.layout is not None and (source is None or not source.has_video):
+        raise HTTPException(status_code=400, detail="Split layout requires a video source.")
+    existing = await asyncio.to_thread(store.get_clip_edit, clip_id)
+    defaults = await asyncio.to_thread(_clip_out, clip)
+    edit = ClipEdit(
+        clip_id=clip_id,
+        edited_words=existing.edited_words if existing else None,
+        caption_style=defaults.caption_style,
+        ratio="9:16" if payload.layout else defaults.ratio,
+        layout=payload.layout.model_dump() if payload.layout else None,
+    )
+    await asyncio.to_thread(store.upsert_clip_edit, edit)
+    if clip.visual_review_required:
+        await asyncio.to_thread(store.update_clip, clip_id, visual_review_status="pending")
+        clip.visual_review_status = "pending"
+    if clip.status == "exported":
+        await asyncio.to_thread(store.update_clip, clip_id, status="candidate")
+        clip.status = "candidate"
     return await asyncio.to_thread(_clip_out, clip)
 
 
@@ -287,9 +324,15 @@ async def export_clip(clip_id: str, payload: ExportRequestIn) -> ExportOut:
     settings = load_settings()
     settings.export.write_srt = payload.write_srt
     edit = await asyncio.to_thread(store.get_clip_edit, clip_id)
+    if edit and edit.layout and payload.ratio != "9:16":
+        raise HTTPException(status_code=400, detail="Split layout requires 9:16 output.")
 
     workspace = JobWorkspace(clip.job_id)
-    crop_path = await asyncio.to_thread(_crop_path_for, workspace, clip, source, payload.ratio)
+    if edit and edit.layout:
+        # Split rendering uses the two saved source regions, not a face-tracking path.
+        crop_path = centre_crop(source.width or 1920, source.height or 1080, clip.duration_s)
+    else:
+        crop_path = await asyncio.to_thread(_crop_path_for, workspace, clip, source, payload.ratio)
 
     export_id = new_id()
     destination = (
@@ -311,6 +354,7 @@ async def export_clip(clip_id: str, payload: ExportRequestIn) -> ExportOut:
         ratio=payload.ratio,
         words_are_edited=bool(edit is not None and edit.edited_words is not None),
         has_video=source.has_video,
+        layout=SplitLayout.model_validate(edit.layout) if edit and edit.layout else None,
     )
 
     try:

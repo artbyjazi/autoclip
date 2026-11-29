@@ -9,6 +9,7 @@ import {
   type Clip,
   type CropPath,
   type Job,
+  type SplitLayout,
   type Word,
 } from '../api'
 import { CaptionEditor } from '../components/CaptionEditor'
@@ -16,6 +17,7 @@ import { ClipPlayer } from '../components/ClipPlayer'
 import { ErrorNote } from '../components/ErrorNote'
 import { JobTimings } from '../components/JobTimings'
 import { TrimBar } from '../components/TrimBar'
+import { SplitLayoutEditor } from '../components/SplitLayoutEditor'
 
 const RATIOS = ['9:16', '1:1', '16:9'] as const
 
@@ -99,7 +101,7 @@ function JobReview({ jobId }: { jobId: string | undefined }) {
 
   useEffect(() => { setRenderedPreview(null) },
     [selected?.id, selected?.start_s, selected?.end_s, selected?.ratio,
-      selected?.caption_style, wordsDirty])
+      selected?.caption_style, selected?.layout, wordsDirty])
 
   useEffect(() => {
     if (!selected) return
@@ -197,6 +199,14 @@ function JobReview({ jobId }: { jobId: string | undefined }) {
     } finally {
       setSavingWords(false)
     }
+  }
+
+  const saveLayout = async (clip: Clip, layout: SplitLayout | null) => {
+    if (!requireSavedWords()) return
+    setSavingWords(true)
+    try { patchClip(await api.setLayout(clip.id, layout)); setError(null) }
+    catch (err) { setError(err as Error) }
+    finally { setSavingWords(false) }
   }
 
   const exportClip = async (clip: Clip) => {
@@ -317,6 +327,7 @@ function JobReview({ jobId }: { jobId: string | undefined }) {
                   ratio={selected.ratio}
                   cropPath={renderedPreview?.id === selected.id ? null : cropPath}
                   captionGroups={renderedPreview?.id === selected.id ? [] : captionGroups}
+                  layout={renderedPreview?.id === selected.id ? null : selected.layout}
                 />
                 <p className="text-xs text-ink-500">
                   {renderedPreview?.id === selected.id
@@ -398,6 +409,7 @@ function JobReview({ jobId }: { jobId: string | undefined }) {
                       <button
                         key={ratio}
                         onClick={() => setRatio(selected, ratio)}
+                        disabled={!!selected.layout && ratio !== '9:16'}
                         className={[
                           'numeric btn',
                           ratio === selected.ratio ? 'btn-primary' : 'btn-ghost',
@@ -408,6 +420,8 @@ function JobReview({ jobId }: { jobId: string | undefined }) {
                     ))}
                   </div>
                 </div>
+
+                {jobId && job.source?.has_video && <SplitLayoutEditor key={selected.id} src={api.mediaUrl(jobId)} startS={selected.start_s} endS={selected.end_s} layout={selected.layout} disabled={wordsDirty || savingWords || exporting.size > 0} onSave={(layout) => void saveLayout(selected, layout)} />}
 
                 <div className="border-t border-ink-800 pt-6">
                   <button

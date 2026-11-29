@@ -610,6 +610,9 @@ class PipelineRunner:
                 ratio=ratio,
                 words_are_edited=bool(edit is not None and edit.edited_words is not None),
                 has_video=self.source.has_video,
+                layout=(
+                    export.SplitLayout.model_validate(edit.layout) if edit and edit.layout else None
+                ),
             )
             fingerprint = export.request_fingerprint(request, self.settings.export)
             reusable = next(

@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 from autoclip.config import ExportSettings
 from autoclip.pipeline import captions, export, ffmpeg
+from autoclip.pipeline.layout import SplitLayout
 from autoclip.pipeline.reframe.croppath import (
     CropKeyframe,
     CropPath,
@@ -100,6 +101,74 @@ def make_request(source: Path, destination: Path, crop_path: CropPath, words, **
 
 
 class TestSingleSegmentRender:
+    def test_split_layout_renders_both_source_regions(self, tmp_path) -> None:
+        import cv2
+
+        source = tmp_path / "regions.mp4"
+        subprocess.run(
+            [
+                ffmpeg.ffmpeg_path(),
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=red:s=320x180:r=10:d=2,drawbox=x=160:y=0:w=160:h=180:color=blue:t=fill",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:duration=2",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-shortest",
+                str(source),
+            ],
+            check=True,
+            capture_output=True,
+        )
+        layout = SplitLayout.model_validate(
+            {
+                "facecam": {"x": 0, "y": 0, "width": 0.5, "height": 1},
+                "gameplay": {"x": 0.5, "y": 0, "width": 0.5, "height": 1},
+                "top_fraction": 0.4,
+            }
+        )
+        destination = tmp_path / "split.mp4"
+        request = export.ExportRequest(
+            source=source,
+            destination=destination,
+            start_s=0,
+            end_s=1.5,
+            crop_path=centre_crop(320, 180, 1.5),
+            words=[],
+            style=captions.get_style("bold_pop"),
+            layout=layout,
+        )
+        export.export_clip(request, work_dir=tmp_path / "work")
+        info = ffmpeg.probe(destination)
+        assert (info.width, info.height) == (1080, 1920)
+        assert info.has_audio
+        capture = cv2.VideoCapture(str(destination))
+        try:
+            ok, frame = capture.read()
+            assert ok
+            top = frame[384, 540]
+            bottom = frame[1344, 540]
+            assert int(top[2]) > int(top[0]) + 100  # Red facecam region (OpenCV BGR).
+            assert int(bottom[0]) > int(bottom[2]) + 100  # Blue gameplay region.
+        finally:
+            capture.release()
+
+        fingerprint = export.request_fingerprint(request, ExportSettings())
+        request.layout.top_fraction = 0.5
+        assert export.request_fingerprint(request, ExportSettings()) != fingerprint
+
     def test_renders_a_vertical_clip(self, source_video, words, tmp_path) -> None:
         destination = tmp_path / "out.mp4"
         request = make_request(

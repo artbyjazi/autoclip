@@ -182,6 +182,7 @@ class ClipEdit:
     edited_words: list[dict[str, Any]] | None = None
     caption_style: str = "bold_pop"
     ratio: str = "9:16"
+    layout: dict[str, Any] | None = None
     updated_at: str = field(default_factory=utcnow)
 
     @classmethod
@@ -192,6 +193,7 @@ class ClipEdit:
             edited_words=json.loads(raw) if raw else None,
             caption_style=row["caption_style"],
             ratio=row["ratio"],
+            layout=json.loads(row["layout_json"]) if row["layout_json"] else None,
             updated_at=row["updated_at"],
         )
 

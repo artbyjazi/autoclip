@@ -58,6 +58,22 @@ single window without a final provider error and produced one accepted clip.
 This is a compatibility check, not evidence of better quality or broad model
 compatibility. The local report is `comparison-results/jwst-schema-prompts.json`.
 
+## Facecam and gameplay layout
+
+In a clip's review screen, use **Facecam + gameplay** to select a source frame.
+Choose **Draw facecam** or **Draw gameplay** and drag each region on the source;
+the percentage fields also allow precise keyboard entry. Adjust the facecam
+height, then save the split layout. The 9:16 preview and export use the saved
+regions for the whole clip. Both regions fit within their panels without further
+cropping; empty space is filled with a dark background. Captions are drawn
+over the composed frame, so review their placement in the rendered export.
+
+If a facecam is embedded in the source, it can also appear in the gameplay
+panel. Selecting a smaller gameplay region can remove that part of the source,
+but cannot recover gameplay hidden behind the original overlay. The layout is
+manual and static; videos that move or hide the camera need a different region
+or manual editing. Select **Use standard layout** to return to normal framing.
+
 ## Comparing prompts locally
 
 Run the same transcript excerpt through generic, category and campaign guidance:

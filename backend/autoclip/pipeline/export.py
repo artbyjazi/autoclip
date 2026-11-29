@@ -22,6 +22,7 @@ from . import captions as captions_module
 from . import ffmpeg
 from .cache import file_digest as _source_digest
 from .captions import CaptionStyle
+from .layout import SplitLayout
 from .reframe.croppath import CropPath, segment_crop_filter
 from .resources import resources
 from .transcript import Word
@@ -62,6 +63,7 @@ class ExportRequest:
     burn_captions: bool = True
     words_are_edited: bool = False
     has_video: bool = True
+    layout: SplitLayout | None = None
 
     @property
     def duration_s(self) -> float:
@@ -98,6 +100,31 @@ def build_video_filtergraph(
 ) -> str:
     """Build the ``-filter_complex`` video chain for one clip."""
     out_w, out_h = ratio_dimensions(request.ratio)
+    if request.layout is not None:
+        if not request.has_video or request.ratio != "9:16":
+            raise ExportError("Split layout requires a video source and 9:16 output.")
+        top_h = round(out_h * request.layout.top_fraction / 2) * 2
+        bottom_h = out_h - top_h
+        parts = ["[0:v]split=2[face_source][game_source]"]
+        for label, region, height in (
+            ("face", request.layout.facecam, top_h),
+            ("game", request.layout.gameplay, bottom_h),
+        ):
+            parts.append(
+                f"[{label}_source]crop="
+                f"trunc(iw*{region.width:.8f}/2)*2:trunc(ih*{region.height:.8f}/2)*2:"
+                f"trunc(iw*{region.x:.8f}/2)*2:trunc(ih*{region.y:.8f}/2)*2,"
+                f"scale={out_w}:{height}:force_original_aspect_ratio=decrease:"
+                f"force_divisible_by=2:flags=lanczos,"
+                f"pad={out_w}:{height}:(ow-iw)/2:(oh-ih)/2:color=0x18181b,"
+                f"setsar=1[{label}]"
+            )
+        parts.append("[face][game]vstack=inputs=2,format=yuv420p[stacked]")
+        if request.burn_captions and subtitle_name is not None:
+            parts.append(f"[stacked]ass=filename={subtitle_name}:fontsdir={fonts_name}[vout]")
+        else:
+            parts.append("[stacked]null[vout]")
+        return ";".join(parts)
     if not request.has_video:
         chain = "setsar=1,format=yuv420p"
         if request.burn_captions and subtitle_name is not None:
@@ -280,6 +307,8 @@ def request_fingerprint(request: ExportRequest, settings: ExportSettings) -> str
         "has_video": request.has_video,
         "settings": settings.model_dump(),
     }
+    if request.layout is not None:
+        payload["layout"] = request.layout.model_dump(mode="json")
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { formatTimecode, type CaptionStyle, type CropPath, type Word } from '../api'
+import { formatTimecode, type CaptionStyle, type CropPath, type SplitLayout, type Word } from '../api'
 
 const VOLUME_KEY = 'autoclip.volume'
 
@@ -36,6 +36,7 @@ export function ClipPlayer({
   ratio,
   cropPath,
   captionGroups,
+  layout,
 }: {
   src: string
   startS: number
@@ -45,8 +46,10 @@ export function ClipPlayer({
   ratio: string
   cropPath?: CropPath | null
   captionGroups?: Word[][]
+  layout?: SplitLayout | null
 }) {
   const video = useRef<HTMLVideoElement>(null)
+  const canvas = useRef<HTMLCanvasElement>(null)
   const [playing, setPlaying] = useState(false)
   const [time, setTime] = useState(startS)
   const [volume, setVolume] = useState(readStoredVolume)
@@ -54,6 +57,29 @@ export function ClipPlayer({
   const [nativeControls, setNativeControls] = useState(false)
   const [audioCheck, setAudioCheck] = useState<AudioCheck | null>(null)
   const [checking, setChecking] = useState(false)
+
+  useEffect(() => {
+    if (!layout) return
+    let frame = 0
+    const draw = () => {
+      const source = video.current, target = canvas.current
+      const ctx = target?.getContext('2d')
+      if (source && target && ctx && source.readyState >= 2 && source.videoWidth && source.videoHeight) {
+        const w = target.width, h = target.height
+        const top = Math.round(h * layout.top_fraction / 2) * 2
+        ctx.fillStyle = '#18181b'; ctx.fillRect(0, 0, w, h)
+        for (const [region, y, height] of [[layout.facecam, 0, top], [layout.gameplay, top, h - top]] as const) {
+          const sx = region.x * source.videoWidth, sy = region.y * source.videoHeight
+          const sw = region.width * source.videoWidth, sh = region.height * source.videoHeight
+          const scale = Math.min(w / sw, height / sh), dw = sw * scale, dh = sh * scale
+          ctx.drawImage(source, sx, sy, sw, sh, (w - dw) / 2, y + (height - dh) / 2, dw, dh)
+        }
+      }
+      frame = requestAnimationFrame(draw)
+    }
+    frame = requestAnimationFrame(draw)
+    return () => cancelAnimationFrame(frame)
+  }, [layout, src])
 
   const runAudioCheck = async () => {
     const element = video.current
@@ -149,13 +175,15 @@ export function ClipPlayer({
         <video
           ref={video}
           src={src}
-          className={cropStyle ? 'absolute max-w-none' : 'size-full object-cover'}
-          style={cropStyle ?? undefined}
+          className={layout ? 'absolute size-full opacity-0' : cropStyle ? 'absolute max-w-none' : 'size-full object-cover'}
+          style={layout ? undefined : cropStyle ?? undefined}
           onTimeUpdate={onTimeUpdate}
           preload="auto"
           playsInline
           controls={nativeControls}
         />
+
+        {layout && <canvas ref={canvas} width={540} height={960} className="pointer-events-none absolute inset-0 h-full w-full" />}
 
         <CaptionOverlay words={words} time={time} style={style} captionGroups={captionGroups} />
 
@@ -208,6 +236,7 @@ export function ClipPlayer({
         <button
           onClick={() => setNativeControls((current) => !current)}
           className="btn btn-quiet"
+          disabled={!!layout}
         >
           {nativeControls ? 'Hide browser controls' : 'Browser controls'}
         </button>

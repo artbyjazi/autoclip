@@ -14,6 +14,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from ..db import models
+from ..pipeline.layout import SplitLayout
 
 
 class SourceOut(BaseModel):
@@ -173,6 +174,7 @@ class ClipOut(BaseModel):
     visual_review_status: Literal["pending", "reviewed", "issue_found"] = "pending"
     caption_style: str = "bold_pop"
     ratio: str = "9:16"
+    layout: SplitLayout | None = None
     exports: list[ExportOut] = Field(default_factory=list)
 
     @classmethod
@@ -202,6 +204,7 @@ class ClipOut(BaseModel):
             visual_review_status=clip.visual_review_status,
             caption_style=edit.caption_style if edit else "bold_pop",
             ratio=edit.ratio if edit else "9:16",
+            layout=edit.layout if edit else None,
             exports=[ExportOut.of(e) for e in (exports or [])],
         )
 
@@ -220,6 +223,10 @@ class CaptionPatchIn(BaseModel):
     words: list[WordOut] | None = None
     caption_style: str | None = None
     ratio: Literal["9:16", "1:1", "16:9"] | None = None
+
+
+class LayoutPatchIn(BaseModel):
+    layout: SplitLayout | None
 
 
 class ExportRequestIn(BaseModel):
