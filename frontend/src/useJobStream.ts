@@ -81,7 +81,13 @@ export function useJobStream(jobId: string | undefined) {
           ? { ...current, status, error: data.error ?? null, progress: status === 'done' ? 1 : current.progress }
           : current,
       )
+      setProgress(null)
       close()
+      // The terminal event is deliberately small. Fetch the durable snapshot
+      // once more so final timestamps and per-stage timings are not lost.
+      void api.getJob(jobId).then((current) => {
+        if (!cancelled) setJob(current)
+      }).catch(() => undefined)
     }
 
     source.addEventListener('done', terminal('done'))

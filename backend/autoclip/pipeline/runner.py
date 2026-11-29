@@ -15,6 +15,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import time
 import wave
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
@@ -128,6 +129,7 @@ class PipelineRunner:
         self.workspace = JobWorkspace(job.id)
         self._completed_weight = 0.0
         self._source_digest: str | None = None
+        self._stage_timings: dict[str, float] = {}
 
     def _source_key(self) -> str:
         if self._source_digest is None:
@@ -180,6 +182,18 @@ class PipelineRunner:
 
         return report
 
+    @contextlib.contextmanager
+    def _timed_stage(self, stage: Stage):
+        """Persist wall time even when a stage fails or is cancelled."""
+        started = time.perf_counter()
+        try:
+            yield
+        finally:
+            elapsed = round(time.perf_counter() - started, 3)
+            self._stage_timings[stage.value] = elapsed
+            store.update_job(self.job.id, stage_timings=dict(self._stage_timings))
+            log.info("Job %s stage %s took %.3f seconds.", self.job.id, stage.value, elapsed)
+
     # -- entry point -------------------------------------------------------
 
     async def run(self) -> list[Clip]:
@@ -193,17 +207,29 @@ class PipelineRunner:
 
     async def _run_stages(self) -> list[Clip]:
         store.update_job(
-            self.job.id, status="running", started_at=utcnow(), finished_at=None, error=None
+            self.job.id,
+            status="running",
+            started_at=utcnow(),
+            finished_at=None,
+            error=None,
+            stage_timings={},
         )
+        self._stage_timings = {}
 
         try:
-            audio = self._stage_prepare()
-            transcript = self._stage_transcribe(audio)
-            silences = self._load_or_detect_silences(audio)
-            clips = await self._stage_highlights(transcript, silences)
-            crop_paths = self._stage_reframe(clips, transcript)
-            self._stage_captions(clips, transcript)
-            self._stage_export(clips, transcript, crop_paths)
+            with self._timed_stage(Stage.PREPARE):
+                audio = self._stage_prepare()
+            with self._timed_stage(Stage.TRANSCRIBE):
+                transcript = self._stage_transcribe(audio)
+            with self._timed_stage(Stage.HIGHLIGHTS):
+                silences = self._load_or_detect_silences(audio)
+                clips = await self._stage_highlights(transcript, silences)
+            with self._timed_stage(Stage.REFRAME):
+                crop_paths = self._stage_reframe(clips, transcript)
+            with self._timed_stage(Stage.CAPTIONS):
+                self._stage_captions(clips, transcript)
+            with self._timed_stage(Stage.EXPORT):
+                self._stage_export(clips, transcript, crop_paths)
             self._check_cancelled()
         except JobCancelled:
             store.update_job(self.job.id, status="cancelled", finished_at=utcnow(), progress=0.0)

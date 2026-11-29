@@ -208,6 +208,27 @@ class TestJobs:
         fetched = client.get(f"/api/jobs/{job_id}").json()
         assert fetched["status"] == "queued"
         assert fetched["source"]["title"] == "Test source"
+        assert fetched["elapsed_s"] is None
+        assert fetched["stage_timings"] == {}
+
+    def test_fetch_exposes_total_and_stage_timings(
+        self, client: TestClient, source: Source
+    ) -> None:
+        job = store.create_job(
+            Job(
+                id=new_id(),
+                source_id=source.id,
+                status="done",
+                started_at="2026-11-29T10:00:00+00:00",
+                finished_at="2026-11-29T10:02:03+00:00",
+                stage_timings={"prepare": 3.25, "highlights": 100.5},
+            )
+        )
+
+        fetched = client.get(f"/api/jobs/{job.id}").json()
+
+        assert fetched["elapsed_s"] == 123
+        assert fetched["stage_timings"] == {"prepare": 3.25, "highlights": 100.5}
 
     def test_overrides_are_applied(self, client: TestClient, source: Source) -> None:
         response = client.post(

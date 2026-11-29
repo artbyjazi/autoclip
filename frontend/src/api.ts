@@ -35,6 +35,8 @@ export interface Job {
   updated_at: string
   started_at: string | null
   finished_at: string | null
+  elapsed_s: number | null
+  stage_timings: Record<string, number>
   source: Source | null
 }
 

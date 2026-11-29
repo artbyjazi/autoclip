@@ -76,6 +76,7 @@ class Job:
     error: str | None = None
     provider: str = ""
     settings: dict[str, Any] = field(default_factory=dict)
+    stage_timings: dict[str, float] = field(default_factory=dict)
     created_at: str = field(default_factory=utcnow)
     updated_at: str = field(default_factory=utcnow)
     started_at: str | None = None
@@ -92,6 +93,7 @@ class Job:
             error=row["error"],
             provider=row["provider"],
             settings=json.loads(row["settings_json"] or "{}"),
+            stage_timings=json.loads(row["stage_timings_json"] or "{}"),
             created_at=row["created_at"],
             updated_at=row["updated_at"],
             started_at=row["started_at"],

@@ -6,6 +6,7 @@ import sqlite3
 
 import pytest
 from autoclip import db, paths
+from autoclip.db import schema as db_schema
 from autoclip.db import store
 from autoclip.db.models import Clip, ClipEdit, Export, Job, Source, Transcript, new_id
 
@@ -22,6 +23,20 @@ def test_init_is_idempotent() -> None:
     second = db.init()
 
     assert first == second == db.SCHEMA_VERSION
+
+
+def test_v1_database_is_upgraded_with_stage_timings(tmp_path) -> None:
+    conn = db.connect(tmp_path / "v1.db")
+    try:
+        db_schema.MIGRATIONS[0](conn)
+        conn.execute("PRAGMA user_version = 1")
+        conn.commit()
+
+        assert db_schema.migrate(conn) == db.SCHEMA_VERSION
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(jobs)")}
+        assert "stage_timings_json" in columns
+    finally:
+        conn.close()
 
 
 def test_all_six_tables_exist(initialised_db: int) -> None:
@@ -100,7 +115,13 @@ class TestJobs:
 
     def test_create_and_get_with_settings(self, source: Source) -> None:
         job = store.create_job(
-            Job(id=new_id(), source_id=source.id, provider="anthropic", settings={"max_clips": 5})
+            Job(
+                id=new_id(),
+                source_id=source.id,
+                provider="anthropic",
+                settings={"max_clips": 5},
+                stage_timings={"prepare": 1.25},
+            )
         )
 
         loaded = store.get_job(job.id)
@@ -108,6 +129,7 @@ class TestJobs:
         assert loaded is not None
         assert loaded.status == "queued"
         assert loaded.settings == {"max_clips": 5}
+        assert loaded.stage_timings == {"prepare": 1.25}
 
     def test_update_patches_only_supplied_fields(self, source: Source) -> None:
         job = store.create_job(Job(id=new_id(), source_id=source.id, provider="ollama"))
@@ -120,6 +142,12 @@ class TestJobs:
         assert loaded.current_stage == "transcribe"
         assert loaded.progress == pytest.approx(0.4)
         assert loaded.provider == "ollama"  # untouched
+
+        store.update_job(job.id, stage_timings={"prepare": 2.5, "transcribe": 8.75})
+        assert store.get_job(job.id).stage_timings == {
+            "prepare": 2.5,
+            "transcribe": 8.75,
+        }
 
     def test_update_refreshes_the_timestamp(self, source: Source) -> None:
         job = store.create_job(

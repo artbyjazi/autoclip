@@ -81,9 +81,9 @@ def create_job(job: Job) -> Job:
         conn.execute(
             """
             INSERT INTO jobs (id, source_id, status, current_stage, progress, error,
-                              provider, settings_json, created_at, updated_at,
-                              started_at, finished_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                              provider, settings_json, stage_timings_json, created_at,
+                              updated_at, started_at, finished_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 job.id,
@@ -94,6 +94,7 @@ def create_job(job: Job) -> Job:
                 job.error,
                 job.provider,
                 json.dumps(job.settings),
+                json.dumps(job.stage_timings),
                 job.created_at,
                 job.updated_at,
                 job.started_at,
@@ -146,6 +147,7 @@ def update_job(
     error: str | None | _Unset = UNSET,
     started_at: str | None | _Unset = UNSET,
     finished_at: str | None | _Unset = UNSET,
+    stage_timings: dict[str, float] | None = None,
 ) -> None:
     """Patch the supplied fields. Omitted fields are left untouched.
 
@@ -159,6 +161,7 @@ def update_job(
         ("status", status),
         ("current_stage", current_stage),
         ("progress", progress),
+        ("stage_timings_json", json.dumps(stage_timings) if stage_timings is not None else None),
     ):
         if value is not None:
             fields[name] = value

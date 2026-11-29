@@ -14,6 +14,7 @@ import {
 import { CaptionEditor } from '../components/CaptionEditor'
 import { ClipPlayer } from '../components/ClipPlayer'
 import { ErrorNote } from '../components/ErrorNote'
+import { JobTimings } from '../components/JobTimings'
 import { TrimBar } from '../components/TrimBar'
 
 const RATIOS = ['9:16', '1:1', '16:9'] as const
@@ -258,6 +259,8 @@ function JobReview({ jobId }: { jobId: string | undefined }) {
           </button>
         </div>
       </div>
+
+      <JobTimings job={job} />
 
       {error && (
         <div className="mt-6 max-w-3xl">
