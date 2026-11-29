@@ -100,6 +100,8 @@ class TranscriptWindow:
     last_word: int
     duration_s: float = 0.0
     speakers: list[str] = field(default_factory=list)
+    language: str = ""
+    quality_warnings: list[str] = field(default_factory=list)
 
     @property
     def word_count(self) -> int:
@@ -108,14 +110,15 @@ class TranscriptWindow:
 
 @dataclass
 class DetectionConfig:
-    min_duration_s: float = 20.0
-    max_duration_s: float = 90.0
+    min_duration_s: float = 15.0
+    max_duration_s: float = 35.0
     max_clips: int = 10
     language: str = ""
     #: Prompt file stem in ``autoclip/prompts/``. Versioned so contributors can
     #: iterate on prompts without touching code.
-    prompt_version: str = "highlight_v1"
-    temperature: float = 0.3
+    prompt_version: str = "highlight_v2"
+    #: Extraction benefits from low sampling variance; callers can override.
+    temperature: float = 0.0
 
 
 @dataclass
@@ -202,14 +205,18 @@ class LLMProvider(ABC):
                 ) from second_error
 
     def _parse(self, raw: str, window: TranscriptWindow) -> ClipCandidates:
-        """Validate a raw response and clamp indices into the window."""
+        """Validate a response without manufacturing an in-range span by clamping."""
         payload = extract_json_object(raw)
         candidates = ClipCandidates.model_validate(payload)
 
         cleaned: list[ClipCandidate] = []
         for candidate in candidates.clips:
-            start = max(window.first_word, min(candidate.start_word_index, window.last_word))
-            end = max(window.first_word, min(candidate.end_word_index, window.last_word))
+            start, end = candidate.start_word_index, candidate.end_word_index
+            if start < window.first_word or end > window.last_word:
+                raise ValueError(
+                    f"Candidate {start}-{end} is outside transcript window "
+                    f"{window.first_word}-{window.last_word}; copy only supplied word indices."
+                )
             if end <= start:
                 # A zero-or-negative-length clip is a model slip, not a candidate.
                 continue
@@ -248,7 +255,17 @@ def render_window_prompt(window: TranscriptWindow, config: DetectionConfig) -> s
     return (
         f"Transcript section, words {window.first_word} to {window.last_word}.\n"
         f"Each word is tagged with its index as [index]word.\n"
-        f"{speaker_note}\n"
+        "The following (start-end s) values are measured source times. "
+        "Compute duration as the last word's end minus the first word's start.\n"
+        f"Transcript language: {window.language or config.language or 'undetermined'}; "
+        "mixed-language speech is allowed. "
+        "Quote hooks in the original script, without translation.\n"
+        + (
+            "Transcript review warnings: " + " ".join(window.quality_warnings) + "\n"
+            if window.quality_warnings
+            else ""
+        )
+        + f"{speaker_note}\n"
         f"Clip length must be between {config.min_duration_s:.0f} and "
         f"{config.max_duration_s:.0f} seconds.\n"
         f"Return at most {config.max_clips} clips.\n\n"

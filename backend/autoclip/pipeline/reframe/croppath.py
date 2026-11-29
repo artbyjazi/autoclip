@@ -96,6 +96,12 @@ class CropPath:
     source_width: int
     source_height: int
     segments: list[CropSegment] = field(default_factory=list)
+    source_start_s: float | None = None
+    source_end_s: float | None = None
+    ratio: str | None = None
+
+    def matches(self, start_s: float, end_s: float, ratio: str) -> bool:
+        return self.source_start_s == start_s and self.source_end_s == end_s and self.ratio == ratio
 
     @property
     def duration_s(self) -> float:
@@ -105,6 +111,9 @@ class CropPath:
         return {
             "source_width": self.source_width,
             "source_height": self.source_height,
+            "source_start_s": self.source_start_s,
+            "source_end_s": self.source_end_s,
+            "ratio": self.ratio,
             "segments": [{**asdict(s), "strategy": s.strategy.value} for s in self.segments],
         }
 
@@ -128,12 +137,17 @@ class CropPath:
         return cls(
             source_width=data["source_width"],
             source_height=data["source_height"],
+            source_start_s=data.get("source_start_s"),
+            source_end_s=data.get("source_end_s"),
+            ratio=data.get("ratio"),
             segments=segments,
         )
 
     def save(self, path: Path) -> Path:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(self.to_dict()), encoding="utf-8")
+        temporary = path.with_suffix(".json.tmp")
+        temporary.write_text(json.dumps(self.to_dict()), encoding="utf-8")
+        temporary.replace(path)
         return path
 
     @classmethod

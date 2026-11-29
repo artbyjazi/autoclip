@@ -15,12 +15,14 @@ export function CaptionEditor({
   onSave,
   saving,
   dirty,
+  onDiscard,
 }: {
   words: Word[]
   onChange: (words: Word[]) => void
   onSave: () => void
   saving: boolean
   dirty: boolean
+  onDiscard?: () => void
 }) {
   const [editing, setEditing] = useState<number | null>(null)
   const [draft, setDraft] = useState('')
@@ -59,6 +61,7 @@ export function CaptionEditor({
             <input
               key={index}
               autoFocus
+              disabled={saving}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onBlur={() => commit(index)}
@@ -81,6 +84,7 @@ export function CaptionEditor({
           ) : (
             <button
               key={index}
+              disabled={saving}
               onClick={() => {
                 setDraft(word.text)
                 setEditing(index)
@@ -98,6 +102,11 @@ export function CaptionEditor({
         <button onClick={onSave} disabled={!dirty || saving} className="btn btn-ghost">
           {saving ? 'Saving…' : 'Save edits'}
         </button>
+        {dirty && onDiscard && (
+          <button onClick={onDiscard} disabled={saving} className="btn btn-quiet">
+            Discard edits
+          </button>
+        )}
         <span className="text-xs text-ink-500">
           {dirty ? 'Unsaved changes' : 'Click any word to correct it'}
         </span>

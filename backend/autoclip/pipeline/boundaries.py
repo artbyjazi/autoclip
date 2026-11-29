@@ -5,8 +5,8 @@ takes three passes:
 
 1. **Sentence snap** — move the edges to sentence boundaries, so a clip never
    opens or closes mid-thought.
-2. **Duration clamp** — pull the end back (or push it out) to land inside the
-   configured length range, always stopping on a sentence boundary.
+2. **Duration clamp** — pull an overlong end back to the last complete boundary.
+   Short candidates are dropped rather than padded with unrelated speech.
 3. **Silence alignment** — nudge the final seconds into a measured audio trough.
 
 Step 3 is what a fixed ±0.25s pad can't do. Padding by a constant clips breaths
@@ -20,12 +20,15 @@ import logging
 from dataclasses import dataclass
 
 from .prepare import Silence
+from .text import normalised_tokens
 from .transcript import Transcript
 
 log = logging.getLogger(__name__)
 
-#: How many words either side of the model's guess we'll search for a boundary.
-SENTENCE_SEARCH_WORDS = 12
+#: How many words around the model's guess we'll search for a boundary. Whisper
+#: punctuation is sparse, so a complete sentence can easily span more than the
+#: old twelve-word radius.
+SENTENCE_SEARCH_WORDS = 30
 
 #: Fallback padding when no silence is measurable near the boundary.
 FALLBACK_LEAD_S = 0.25
@@ -43,6 +46,39 @@ SILENCE_TAIL_S = 0.28
 #: Never cut closer than this to the edge of a detected silence — silence
 #: detection has hysteresis, and the true edge sits slightly inside.
 SILENCE_MARGIN_S = 0.04
+
+# Segment edges describe ASR decoding chunks, not complete thoughts.
+_DANGLING_ENDINGS = {
+    "a",
+    "an",
+    "the",
+    "in",
+    "of",
+    "to",
+    "with",
+    "for",
+    "because",
+    "and",
+    "or",
+    "और",
+    "कि",
+    "के",
+    "की",
+    "का",
+    "में",
+    "से",
+}
+
+
+def complete_end(transcript: Transcript, index: int) -> bool:
+    tokens = normalised_tokens(transcript.words[index].text)
+    if not tokens or tokens[-1] in _DANGLING_ENDINGS:
+        return False
+    if transcript.words[index].ends_sentence:
+        return True
+    if index == len(transcript.words) - 1:
+        return True
+    return transcript.pause_before(index + 1) >= 0.6
 
 
 @dataclass
@@ -63,8 +99,8 @@ def refine(
     end_word: int,
     *,
     silences: list[Silence] | None = None,
-    min_duration_s: float = 20.0,
-    max_duration_s: float = 90.0,
+    min_duration_s: float = 15.0,
+    max_duration_s: float = 35.0,
 ) -> Boundary | None:
     """Refine a proposed word range into a cuttable boundary.
 
@@ -93,12 +129,20 @@ def refine(
         return None
 
     start_s, end_s = transcript.time_range(start_word, end_word)
-    start_s = align_start(start_s, silences or [])
-    end_s = align_end(end_s, silences or [])
+    previous_word_end = transcript.words[start_word - 1].end if start_word > 0 else 0.0
+    start_s = align_start(start_s, silences or [], not_before_s=previous_word_end)
+    next_word_start = transcript.words[end_word + 1].start if end_word < last_index else end_s
+    end_s = min(align_end(end_s, silences or []), max(end_s, next_word_start))
 
     # Alignment can only ever widen the clip, so re-check the ceiling.
     if end_s - start_s > max_duration_s:
-        end_s = start_s + max_duration_s
+        spoken_start, spoken_end = transcript.time_range(start_word, end_word)
+        # Remove optional room tone, never trim the selected spoken word.
+        start_s = max(start_s, end_s - max_duration_s)
+        start_s = min(start_s, spoken_start)
+        end_s = min(end_s, start_s + max_duration_s)
+        if end_s < spoken_end:
+            start_s, end_s = spoken_start, spoken_end
 
     return Boundary(
         start_s=max(0.0, start_s), end_s=end_s, start_word=start_word, end_word=end_word
@@ -119,16 +163,39 @@ def snap_start_to_sentence(transcript: Transcript, index: int) -> int:
     """
     if index <= 0:
         return 0
+    if (
+        any(segment.first_word == index + 1 for segment in transcript.segments)
+        and _include_leading_phrase(transcript, index + 1) == index
+    ):
+        return index
 
-    for offset in range(SENTENCE_SEARCH_WORDS + 1):
-        for candidate in (index - offset, index + offset):
-            if candidate <= 0:
-                return 0
-            if candidate >= len(transcript.words):
-                continue
-            if transcript.words[candidate - 1].ends_sentence:
-                return candidate
+    # A start may move backward to recover missing context, but never forward
+    # into a later fragment. Prefer real punctuation, then use an ASR segment
+    # edge as a fallback for Whisper output with little punctuation.
+    lower = max(0, index - SENTENCE_SEARCH_WORDS)
+    for candidate in range(index, max(1, lower) - 1, -1):
+        if transcript.words[candidate - 1].ends_sentence:
+            return candidate
 
+    segment_starts = {segment.first_word for segment in transcript.segments}
+    for candidate in range(index, lower - 1, -1):
+        if candidate in segment_starts:
+            return _include_leading_phrase(transcript, candidate)
+
+    if lower == 0 and index < SENTENCE_SEARCH_WORDS:
+        return 0
+
+    return index
+
+
+def _include_leading_phrase(transcript: Transcript, index: int) -> int:
+    """Repair a segment split inside a high-confidence opening phrase."""
+    if index <= 0:
+        return index
+    previous = transcript.words[index - 1].text.strip(".,!?;:\"'").casefold()
+    current = transcript.words[index].text.strip(".,!?;:\"'").casefold()
+    if (previous, current) == ("in", "order"):
+        return index - 1
     return index
 
 
@@ -142,14 +209,10 @@ def snap_end_to_sentence(transcript: Transcript, index: int) -> int:
     if index >= last_index:
         return last_index
 
-    for offset in range(SENTENCE_SEARCH_WORDS + 1):
-        for candidate in (index + offset, index - offset):
-            if candidate >= last_index:
-                return last_index
-            if candidate < 0:
-                continue
-            if transcript.words[candidate].ends_sentence:
-                return candidate
+    upper = min(last_index, index + SENTENCE_SEARCH_WORDS)
+    for candidate in range(index, upper + 1):
+        if complete_end(transcript, candidate):
+            return candidate
 
     return index
 
@@ -174,34 +237,20 @@ def _clamp_duration(
     if duration_at(end_word) > max_duration_s:
         # Walk back to the last sentence end that fits.
         for candidate in range(end_word, start_word, -1):
-            if (
-                duration_at(candidate) <= max_duration_s
-                and transcript.words[candidate].ends_sentence
-            ):
+            if duration_at(candidate) <= max_duration_s and complete_end(transcript, candidate):
                 end_word = candidate
                 break
         else:
-            # No sentence boundary fits — the speaker is running long without
-            # punctuation. Take the last word that fits rather than dropping it.
-            for candidate in range(end_word, start_word, -1):
-                if duration_at(candidate) <= max_duration_s:
-                    end_word = candidate
-                    break
-            else:
-                return None
-
-    if duration_at(end_word) < min_duration_s:
-        last_index = len(transcript.words) - 1
-        for candidate in range(end_word + 1, last_index + 1):
-            if duration_at(candidate) > max_duration_s:
-                break
-            if transcript.words[candidate].ends_sentence:
-                end_word = candidate
-                if duration_at(end_word) >= min_duration_s:
-                    break
+            # No complete sentence or segment boundary fits. An arbitrary word
+            # cut would manufacture a missing payoff, so drop the candidate.
+            return None
 
     duration = duration_at(end_word)
-    if duration < min_duration_s or duration > max_duration_s:
+    if (
+        duration < min_duration_s
+        or duration > max_duration_s
+        or not complete_end(transcript, end_word)
+    ):
         return None
 
     return end_word
@@ -212,18 +261,24 @@ def _clamp_duration(
 # --------------------------------------------------------------------------
 
 
-def align_start(start_s: float, silences: list[Silence]) -> float:
-    """Pull the clip start back into the silence preceding the first word."""
-    silence = _silence_ending_near(start_s, silences)
+def align_start(start_s: float, silences: list[Silence], *, not_before_s: float = 0.0) -> float:
+    """Pull the clip start into the silence bordering the first word.
+
+    ``not_before_s`` is normally the preceding transcript word's end. It is a
+    hard editorial invariant: lead-in may include breath or room tone, never
+    audible speech that has no burned caption.
+    """
+    not_before_s = max(0.0, min(not_before_s, start_s))
+    silence = _silence_ending_near(start_s, silences, not_before_s=not_before_s)
     if silence is None:
-        return max(0.0, start_s - FALLBACK_LEAD_S)
+        return max(not_before_s, start_s - FALLBACK_LEAD_S)
 
     # A silence shorter than twice the margin can't accommodate it; clamping to
     # the silence's own end keeps the cut out of the preceding word, which is
     # the point of aligning at all.
-    earliest = min(silence.start + SILENCE_MARGIN_S, silence.end)
+    earliest = max(not_before_s, min(silence.start + SILENCE_MARGIN_S, silence.end))
     preferred = silence.end - SILENCE_LEAD_S
-    return max(0.0, max(earliest, min(preferred, start_s)))
+    return min(start_s, max(not_before_s, max(earliest, min(preferred, start_s))))
 
 
 def align_end(end_s: float, silences: list[Silence]) -> float:
@@ -237,11 +292,15 @@ def align_end(end_s: float, silences: list[Silence]) -> float:
     return max(end_s, min(preferred, latest))
 
 
-def _silence_ending_near(t: float, silences: list[Silence]) -> Silence | None:
-    """Find the silence whose end sits closest to ``t``, within the radius."""
+def _silence_ending_near(
+    t: float, silences: list[Silence], *, not_before_s: float = 0.0
+) -> Silence | None:
+    """Find a silence bordering ``t`` without crossing preceding speech."""
     best: Silence | None = None
     best_distance = SILENCE_SEARCH_RADIUS_S
     for silence in silences:
+        if silence.end < not_before_s or silence.start < not_before_s - SILENCE_MARGIN_S:
+            continue
         distance = abs(silence.end - t)
         if distance <= best_distance:
             best_distance = distance

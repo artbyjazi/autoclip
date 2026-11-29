@@ -8,6 +8,7 @@ export URLs) that don't belong in storage.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -87,6 +88,8 @@ class JobOut(BaseModel):
     updated_at: str
     started_at: str | None = None
     finished_at: str | None = None
+    elapsed_s: float | None = None
+    stage_timings: dict[str, float] = Field(default_factory=dict)
     source: SourceOut | None = None
 
     @classmethod
@@ -103,8 +106,18 @@ class JobOut(BaseModel):
             updated_at=job.updated_at,
             started_at=job.started_at,
             finished_at=job.finished_at,
+            elapsed_s=_elapsed_seconds(job.started_at, job.finished_at),
+            stage_timings=job.stage_timings,
             source=SourceOut.of(source) if source else None,
         )
+
+
+def _elapsed_seconds(started_at: str | None, finished_at: str | None) -> float | None:
+    if not started_at:
+        return None
+    started = datetime.fromisoformat(started_at)
+    finished = datetime.fromisoformat(finished_at) if finished_at else datetime.now(UTC)
+    return max(0.0, (finished - started).total_seconds())
 
 
 class WordOut(BaseModel):

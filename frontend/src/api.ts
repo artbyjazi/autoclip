@@ -35,6 +35,8 @@ export interface Job {
   updated_at: string
   started_at: string | null
   finished_at: string | null
+  elapsed_s: number | null
+  stage_timings: Record<string, number>
   source: Source | null
 }
 
@@ -145,6 +147,9 @@ export interface Settings {
     loudness_lufs: number
     prefer_hardware_encoder: boolean
     crf: number
+    output_fps: number
+    video_bitrate_mbps: number
+    video_max_bitrate_mbps: number
     write_srt: boolean
   }
   insecure_secret_storage: boolean
@@ -258,6 +263,7 @@ export const api = {
 
   getCropPath: (clipId: string) => request<CropPath>(`/api/clips/${clipId}/crop-path`),
   getClipWords: (clipId: string) => request<Word[]>(`/api/clips/${clipId}/words`),
+  getCaptionPlan: (clipId: string) => request<{ groups: Word[][] }>(`/api/clips/${clipId}/caption-plan`),
 
   patchClip: (
     clipId: string,

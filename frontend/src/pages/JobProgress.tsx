@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 
 import { api, formatDuration } from '../api'
 import { ErrorNote } from '../components/ErrorNote'
+import { JobTimings } from '../components/JobTimings'
 import { useJobStream } from '../useJobStream'
 
 /** Stage order and labels, mirroring autoclip.pipeline.Stage. */
@@ -191,6 +192,10 @@ export function JobProgress() {
           )
         })}
       </ol>
+
+      <div className="max-w-3xl">
+        <JobTimings job={job} />
+      </div>
     </div>
   )
 }

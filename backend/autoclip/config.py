@@ -22,7 +22,7 @@ import stat
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, PrivateAttr
+from pydantic import BaseModel, Field, PrivateAttr, model_validator
 
 from . import paths
 
@@ -66,9 +66,15 @@ class WhisperSettings(BaseModel):
 
 
 class ClipSettings(BaseModel):
-    min_duration_s: float = 20.0
-    max_duration_s: float = 90.0
-    max_clips: int = 10
+    min_duration_s: float = Field(default=15.0, gt=0, allow_inf_nan=False)
+    max_duration_s: float = Field(default=35.0, gt=0, allow_inf_nan=False)
+    max_clips: int = Field(default=10, ge=1, le=50)
+
+    @model_validator(mode="after")
+    def _duration_range(self) -> ClipSettings:
+        if self.min_duration_s >= self.max_duration_s:
+            raise ValueError("Minimum clip length must be below the maximum.")
+        return self
 
 
 class IngestSettings(BaseModel):
@@ -89,9 +95,20 @@ class ExportSettings(BaseModel):
     loudness_lufs: float = -14.0
     #: Use h264_nvenc when the hardware supports it. Falls back to libx264.
     prefer_hardware_encoder: bool = True
-    crf: int = 18
+    #: Social platforms recompress uploads; 21 avoids spending bits on detail
+    #: already lost to a vertical crop and upscale.
+    crf: int = Field(default=21, ge=0, le=51)
+    output_fps: float = Field(default=30.0, gt=0, le=120)
+    video_bitrate_mbps: float = Field(default=6.0, gt=0)
+    video_max_bitrate_mbps: float = Field(default=8.0, gt=0)
     #: Also write a .srt sidecar next to each exported clip.
     write_srt: bool = False
+
+    @model_validator(mode="after")
+    def _bitrate_ceiling_is_valid(self) -> ExportSettings:
+        if self.video_max_bitrate_mbps < self.video_bitrate_mbps:
+            raise ValueError("video_max_bitrate_mbps must be at least video_bitrate_mbps")
+        return self
 
 
 class Settings(BaseModel):
@@ -101,7 +118,7 @@ class Settings(BaseModel):
     providers: dict[str, ProviderSettings] = Field(
         default_factory=lambda: {
             "anthropic": ProviderSettings(model="claude-sonnet-5"),
-            "openai": ProviderSettings(model="gpt-4o"),
+            "openai": ProviderSettings(model="gpt-6.2-sol"),
             "gemini": ProviderSettings(model="gemini-2.0-flash"),
             "ollama": ProviderSettings(model="", base_url="http://localhost:11434"),
         }

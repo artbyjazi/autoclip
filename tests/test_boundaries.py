@@ -27,6 +27,12 @@ def transcript() -> Transcript:
 
 
 class TestSentenceSnapping:
+    @pytest.mark.parametrize("ending", ["है।", "है॥", "结束。", "تمام؟", "終わり！"])
+    def test_multilingual_sentence_end(self, ending):
+        transcript = Transcript(words=[Word(ending, 0, 1), Word("Next", 1, 2)])
+        assert transcript.words[0].ends_sentence
+        assert boundaries.snap_start_to_sentence(transcript, 1) == 1
+
     def test_start_snaps_to_the_first_word_of_a_sentence(self, transcript: Transcript) -> None:
         # Index 13 is mid-second-sentence; sentence starts are 0, 10, 20, ...
         assert boundaries.snap_start_to_sentence(transcript, 13) == 10
@@ -44,6 +50,11 @@ class TestSentenceSnapping:
 
     def test_index_zero_always_starts_a_sentence(self, transcript: Transcript) -> None:
         assert boundaries.snap_start_to_sentence(transcript, 0) == 0
+
+    def test_first_sentence_fragment_snaps_to_transcript_start(
+        self, transcript: Transcript
+    ) -> None:
+        assert boundaries.snap_start_to_sentence(transcript, 5) == 0
 
     def test_final_index_always_ends_a_sentence(self, transcript: Transcript) -> None:
         last = len(transcript.words) - 1
@@ -73,12 +84,19 @@ class TestRefine:
         assert result.duration_s <= 10.0
         assert transcript.words[result.end_word].ends_sentence
 
-    def test_too_short_range_is_extended(self, transcript: Transcript) -> None:
-        # Words 0-9 span 5s; require at least 12s.
+    def test_over_long_unpunctuated_range_is_dropped(self) -> None:
+        transcript = Transcript(words=[Word(text=f"w{i}", start=i, end=i + 0.8) for i in range(50)])
+
+        result = boundaries.refine(transcript, 0, 49, min_duration_s=5.0, max_duration_s=20.0)
+
+        assert result is None
+
+    def test_too_short_range_is_dropped_instead_of_padded(self, transcript: Transcript) -> None:
+        # Words 0-9 span 5s; padding it with unrelated speech would only make a
+        # weak candidate longer, not better.
         result = boundaries.refine(transcript, 0, 9, min_duration_s=12.0, max_duration_s=40.0)
 
-        assert result is not None
-        assert result.duration_s >= 12.0
+        assert result is None
 
     def test_returns_none_when_no_valid_length_exists(self, transcript: Transcript) -> None:
         # The whole transcript is 50s; a 200s floor cannot be met.
@@ -107,6 +125,17 @@ class TestRefine:
 
 
 class TestSilenceAlignment:
+    def test_padding_never_includes_the_next_spoken_word(self, transcript):
+        result = boundaries.refine(transcript, 0, 39, min_duration_s=5, max_duration_s=25)
+        assert result is not None
+        assert result.end_s <= transcript.words[result.end_word + 1].start
+
+    def test_ceiling_removes_padding_without_cutting_selected_speech(self, transcript):
+        result = boundaries.refine(transcript, 0, 39, min_duration_s=5, max_duration_s=19.9)
+        assert result is not None
+        assert result.end_s >= transcript.words[result.end_word].end
+        assert result.duration_s <= 19.9
+
     def test_start_lands_inside_a_nearby_silence(self) -> None:
         # Speech begins at 10.0; silence runs 9.4-10.0.
         silences = [Silence(start=9.4, end=10.0)]
@@ -159,6 +188,13 @@ class TestSilenceAlignment:
 
         assert start <= 10.0
         assert end >= 30.0
+
+    def test_start_never_crosses_the_preceding_spoken_word(self) -> None:
+        silences = [Silence(start=9.0, end=10.0)]
+
+        aligned = boundaries.align_start(10.0, silences, not_before_s=9.8)
+
+        assert aligned >= 9.8
 
     def test_refine_respects_the_ceiling_after_alignment(self, transcript: Transcript) -> None:
         # Generous silences either side would push the clip over the limit.

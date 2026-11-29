@@ -8,18 +8,22 @@ tight single to sit in one clip without a mid-stream frame-size change.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from ..config import ExportSettings
 from ..system import report
 from . import captions as captions_module
 from . import ffmpeg
+from .cache import file_digest as _source_digest
 from .captions import CaptionStyle
 from .reframe.croppath import CropPath, segment_crop_filter
+from .resources import resources
 from .transcript import Word
 
 log = logging.getLogger(__name__)
@@ -56,6 +60,8 @@ class ExportRequest:
     style: CaptionStyle
     ratio: str = "9:16"
     burn_captions: bool = True
+    words_are_edited: bool = False
+    has_video: bool = True
 
     @property
     def duration_s(self) -> float:
@@ -92,6 +98,11 @@ def build_video_filtergraph(
 ) -> str:
     """Build the ``-filter_complex`` video chain for one clip."""
     out_w, out_h = ratio_dimensions(request.ratio)
+    if not request.has_video:
+        chain = "setsar=1,format=yuv420p"
+        if request.burn_captions and subtitle_name is not None:
+            chain += f",ass=filename={subtitle_name}:fontsdir={fonts_name}"
+        return f"[1:v]{chain}[vout]"
     segments = request.crop_path.segments
     if not segments:
         raise ExportError("The crop path has no segments.")
@@ -186,6 +197,10 @@ def encoder_args(settings: ExportSettings) -> list[str]:
     rather than ``-crf``, and the two scales are close enough that reusing the
     configured value keeps output consistent between machines.
     """
+    target = f"{settings.video_bitrate_mbps:g}M"
+    ceiling = f"{settings.video_max_bitrate_mbps:g}M"
+    buffer_size = f"{settings.video_max_bitrate_mbps * 2:g}M"
+
     if settings.prefer_hardware_encoder and report().ffmpeg.nvenc_works:
         return [
             "-c:v",
@@ -197,7 +212,11 @@ def encoder_args(settings: ExportSettings) -> list[str]:
             "-cq",
             str(settings.crf),
             "-b:v",
-            "0",
+            target,
+            "-maxrate",
+            ceiling,
+            "-bufsize",
+            buffer_size,
             "-profile:v",
             "high",
         ]
@@ -208,6 +227,10 @@ def encoder_args(settings: ExportSettings) -> list[str]:
         "medium",
         "-crf",
         str(settings.crf),
+        "-maxrate",
+        ceiling,
+        "-bufsize",
+        buffer_size,
         "-profile:v",
         "high",
     ]
@@ -226,6 +249,60 @@ def export_clip(
     on_progress: Callable[[float], None] | None = None,
     cancelled: Callable[[], bool] | None = None,
 ) -> Path:
+    with resources(cancelled or (lambda: False)):
+        return _export_clip(
+            request,
+            work_dir=work_dir,
+            settings=settings,
+            on_progress=on_progress,
+            cancelled=cancelled,
+        )
+
+
+def request_fingerprint(request: ExportRequest, settings: ExportSettings) -> str:
+    """Identify every input affecting the rendered output, excluding its name."""
+    source = request.source.resolve()
+    stat = source.stat() if source.exists() else None
+    payload = {
+        "version": 2,
+        "source": str(source),
+        "source_size": stat.st_size if stat else None,
+        "source_mtime": stat.st_mtime_ns if stat else None,
+        "source_sha256": _source_digest(source) if stat else None,
+        "start": request.start_s,
+        "end": request.end_s,
+        "crop": request.crop_path.to_dict(),
+        "words": [asdict(word) for word in request.words],
+        "style": asdict(request.style),
+        "ratio": request.ratio,
+        "burn_captions": request.burn_captions,
+        "words_are_edited": request.words_are_edited,
+        "has_video": request.has_video,
+        "settings": settings.model_dump(),
+    }
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+
+
+def is_completed_export(path: Path, fingerprint: str) -> bool:
+    try:
+        marker = json.loads(path.with_suffix(".complete.json").read_text(encoding="utf-8"))
+        return (
+            marker["fingerprint"] == fingerprint
+            and path.stat().st_size == marker["size_bytes"] > 0
+            and (not marker["write_srt"] or path.with_suffix(".srt").is_file())
+        )
+    except (OSError, KeyError, ValueError, TypeError):
+        return False
+
+
+def _export_clip(
+    request: ExportRequest,
+    *,
+    work_dir: Path,
+    settings: ExportSettings | None = None,
+    on_progress: Callable[[float], None] | None = None,
+    cancelled: Callable[[], bool] | None = None,
+) -> Path:
     """Render one clip to an MP4 and return the output path.
 
     Preconditions:
@@ -237,7 +314,8 @@ def export_clip(
 
     # Each clip renders in its own workspace so concurrent exports can't collide
     # on the shared `captions.ass` name that the relative-path scheme requires.
-    workspace = work_dir / request.destination.stem
+    identity = hashlib.sha256(str(request.destination.resolve()).encode()).hexdigest()[:16]
+    workspace = work_dir / identity
     workspace.mkdir(parents=True, exist_ok=True)
 
     subtitle_name: str | None = None
@@ -252,6 +330,7 @@ def export_clip(
             width=out_w,
             height=out_h,
             time_offset_s=request.start_s,
+            cleanup=not request.words_are_edited,
         )
         render_cwd, subtitle_name, fonts_name = ffmpeg.relative_filter_workspace(
             ass_path, captions_module.FONT_DIR
@@ -262,6 +341,7 @@ def export_clip(
     )
 
     request.destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary_output = request.destination.with_suffix(".partial.mp4")
 
     # Input and output paths are ordinary argv arguments, so they stay absolute
     # and need no escaping regardless of the working directory.
@@ -274,6 +354,16 @@ def export_clip(
         f"{request.duration_s:.4f}",
         "-i",
         str(request.source),
+    ]
+    if not request.has_video:
+        # A finite background gives audio-only inputs a real video stream.
+        args += [
+            "-f",
+            "lavfi",
+            "-i",
+            f"color=c=0x18181b:s={out_w}x{out_h}:r={settings.output_fps:g}:d={request.duration_s:.4f}",
+        ]
+    args += [
         "-filter_complex",
         filtergraph,
         "-map",
@@ -282,6 +372,8 @@ def export_clip(
         "0:a?",
         "-af",
         build_audio_filtergraph(settings),
+        "-r",
+        f"{settings.output_fps:g}",
         *encoder_args(settings),
         "-pix_fmt",
         "yuv420p",
@@ -293,7 +385,7 @@ def export_clip(
         str(AUDIO_SAMPLE_RATE),
         "-movflags",
         "+faststart",
-        str(request.destination),
+        str(temporary_output),
     ]
 
     try:
@@ -307,7 +399,7 @@ def export_clip(
     except ffmpeg.FFmpegError as exc:
         raise ExportError(f"Could not render {request.destination.name}.\n{exc}") from exc
 
-    if not request.destination.exists() or request.destination.stat().st_size == 0:
+    if not temporary_output.exists() or temporary_output.stat().st_size == 0:
         raise ExportError(f"ffmpeg reported success but {request.destination.name} is empty.")
 
     if settings.write_srt and request.words:
@@ -315,7 +407,23 @@ def export_clip(
             request.destination.with_suffix(".srt"),
             request.words,
             time_offset_s=request.start_s,
+            cleanup=not request.words_are_edited,
         )
+
+    temporary_output.replace(request.destination)
+    marker = request.destination.with_suffix(".complete.json")
+    temporary_marker = marker.with_suffix(".json.tmp")
+    temporary_marker.write_text(
+        json.dumps(
+            {
+                "fingerprint": request_fingerprint(request, settings),
+                "size_bytes": request.destination.stat().st_size,
+                "write_srt": bool(settings.write_srt and request.words),
+            }
+        ),
+        encoding="utf-8",
+    )
+    temporary_marker.replace(marker)
 
     log.info(
         "Exported %s (%.1fs, %s)",

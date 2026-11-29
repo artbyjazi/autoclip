@@ -18,11 +18,16 @@ from __future__ import annotations
 
 import json
 import logging
+import queue
 import shutil
 import subprocess
+import tempfile
+import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+
+from .resources import PipelineCancelled
 
 log = logging.getLogger(__name__)
 
@@ -296,27 +301,33 @@ def run(
 
     log.debug("ffmpeg %s", " ".join(command[1:]))
 
-    proc = subprocess.Popen(
-        command,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        cwd=str(cwd) if cwd else None,
-    )
-
-    try:
-        if on_progress and total_duration_s and proc.stdout is not None:
-            _pump_progress(proc, total_duration_s, on_progress, cancelled)
-        elif cancelled is not None:
-            _wait_cancellable(proc, cancelled)
-
-        stdout, stderr = proc.communicate()
-    except BaseException:
-        proc.kill()
-        proc.wait()
-        raise
+    with tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as error_log:
+        proc = subprocess.Popen(
+            command,
+            stdout=subprocess.PIPE,
+            stderr=error_log,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            cwd=str(cwd) if cwd else None,
+        )
+        try:
+            if on_progress and total_duration_s and proc.stdout is not None:
+                _pump_progress(proc, total_duration_s, on_progress, cancelled)
+                proc.wait()
+            else:
+                if cancelled is not None:
+                    _wait_cancellable(proc, cancelled)
+                proc.communicate()
+            error_log.seek(0)
+            stderr = error_log.read()
+        except BaseException:
+            proc.kill()
+            proc.wait()
+            raise
+        finally:
+            if proc.stdout:
+                proc.stdout.close()
 
     if proc.returncode != 0:
         raise FFmpegError(
@@ -329,8 +340,7 @@ def run(
         on_progress(1.0)
 
 
-class Cancelled(RuntimeError):
-    """Raised when a cancellation predicate returns True mid-render."""
+Cancelled = PipelineCancelled
 
 
 def _pump_progress(
@@ -340,10 +350,30 @@ def _pump_progress(
     cancelled: Callable[[], bool] | None,
 ) -> None:
     assert proc.stdout is not None
-    for line in proc.stdout:
+    lines: queue.Queue[str | None] = queue.Queue()
+
+    def read_progress() -> None:
+        try:
+            for line in proc.stdout:
+                lines.put(line)
+        finally:
+            lines.put(None)
+
+    reader = threading.Thread(target=read_progress, daemon=True)
+    reader.start()
+    while True:
         if cancelled is not None and cancelled():
             proc.kill()
+            proc.wait()
+            reader.join()
             raise Cancelled("Render cancelled.")
+        try:
+            line = lines.get(timeout=0.1)
+        except queue.Empty:
+            continue
+        if line is None:
+            reader.join()
+            break
 
         key, _, value = line.strip().partition("=")
         # out_time_us is microseconds; older builds emit out_time_ms which is
@@ -353,9 +383,21 @@ def _pump_progress(
                 elapsed = int(value) / 1_000_000
             except ValueError:
                 continue
-            on_progress(max(0.0, min(1.0, elapsed / total_duration_s)))
+            try:
+                on_progress(max(0.0, min(1.0, elapsed / total_duration_s)))
+            except BaseException:
+                proc.kill()
+                proc.wait()
+                reader.join()
+                raise
         elif key == "progress" and value == "end":
-            on_progress(1.0)
+            try:
+                on_progress(1.0)
+            except BaseException:
+                proc.kill()
+                proc.wait()
+                reader.join()
+                raise
 
 
 def _wait_cancellable(proc: subprocess.Popen[str], cancelled: Callable[[], bool]) -> None:

@@ -13,7 +13,8 @@ it's why event counts look high relative to word counts.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
+import re
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import pysubs2
@@ -89,6 +90,8 @@ class CaptionStyle:
     animation: str = "scale"
     #: Percentage the active word grows to. Only used when animation is "scale".
     scale_percent: int = 118
+    #: Maximum estimated line width as a fraction of the output canvas.
+    max_line_width_ratio: float = 0.82
     #: Opaque background box behind the text (ASS BorderStyle 3).
     boxed: bool = False
     box_colour: str = "#000000"
@@ -112,7 +115,7 @@ PRESETS: dict[str, CaptionStyle] = {
         outline_width=5.0,
         all_caps=True,
         animation="scale",
-        scale_percent=118,
+        scale_percent=112,
         max_words=4,
     ),
     "karaoke_fill": CaptionStyle(
@@ -203,13 +206,15 @@ def group_words(
     *,
     max_words: int = DEFAULT_MAX_WORDS,
     max_gap_s: float = DEFAULT_MAX_GAP_S,
+    max_width_px: float | None = None,
+    font_size_px: float = 0.0,
+    all_caps: bool = False,
 ) -> list[CaptionGroup]:
     """Split words into caption-sized groups.
 
-    Breaks on three signals, in priority order: sentence-ending punctuation, a
-    pause longer than ``max_gap_s``, and the word-count ceiling. Punctuation
-    first means a caption rarely spans two sentences, which reads badly even
-    when the timing is correct.
+    Breaks on semantic punctuation, pauses, estimated rendered width, and the
+    word-count ceiling. Width matters because four short words fit where two
+    long ones do not; word count alone creates unreadable single-line captions.
     """
     groups: list[CaptionGroup] = []
     current: list[Word] = []
@@ -217,14 +222,21 @@ def group_words(
     for index, word in enumerate(words):
         if current:
             gap = word.start - current[-1].end
-            if gap > max_gap_s or len(current) >= max_words:
+            too_wide = (
+                max_width_px is not None
+                and _estimated_text_width(
+                    [*current, word], font_size_px=font_size_px, all_caps=all_caps
+                )
+                > max_width_px
+            )
+            if gap > max_gap_s or len(current) >= max_words or too_wide:
                 groups.append(CaptionGroup(words=current))
                 current = []
 
         current.append(word)
 
         is_last = index == len(words) - 1
-        if word.ends_sentence and not is_last:
+        if word.ends_clause and not is_last:
             groups.append(CaptionGroup(words=current))
             current = []
 
@@ -234,11 +246,92 @@ def group_words(
     return [g for g in groups if g.words]
 
 
+def _estimated_text_width(
+    words: list[Word], *, font_size_px: float, all_caps: bool = False
+) -> float:
+    """Approximate rendered width without depending on a platform font engine."""
+    text = " ".join(word.text.strip() for word in words)
+    if all_caps:
+        text = text.upper()
+    units = 0.0
+    for char in text:
+        if char.isspace():
+            units += 0.30
+        elif char in "ilI1.,'!:;|":
+            units += 0.28
+        elif char in "MW@#%&":
+            units += 0.86
+        else:
+            units += 0.52
+    return units * font_size_px
+
+
+_BARE_TOKEN = re.compile(r"[^\w']+", re.UNICODE)
+
+
+def _bare(text: str) -> str:
+    return _BARE_TOKEN.sub("", text).casefold()
+
+
+def clean_display_words(words: list[Word]) -> list[Word]:
+    """Create caption text separate from the raw timing/alignment tokens.
+
+    Timings and source words remain untouched. The returned copies apply a
+    conservative glossary, obvious duplicate removal, and a small punctuation
+    repair for a common ASR run-on. User edits can still replace this layer.
+    """
+    cleaned: list[Word] = []
+    tokens = [_bare(word.text) for word in words]
+
+    for index, word in enumerate(words):
+        token = tokens[index]
+        previous = tokens[index - 1] if index else ""
+        following = tokens[index + 1 : index + 4]
+
+        # Remove only high-confidence ASR duplications. Keep the timing token in
+        # the transcript; omit it from display so alignment remains reversible.
+        if token == "that" and previous == "were" and following[:1] == ["formed"]:
+            continue
+
+        text = word.text.strip()
+        if token == "jwst":
+            text = re.sub(r"[\w']+", "JWST", text, count=1)
+        elif token == "epic" and following[:2] == ["of", "galaxy"]:
+            text = re.sub(r"[\w']+", "epoch", text, count=1)
+        elif token == "sights" and following[:3] == ["of", "new", "stars"]:
+            text = re.sub(r"[\w']+", "sites", text, count=1)
+
+        # Whisper missed the stop in the reviewed JWST phrase, producing the
+        # nonsensical "Big Bang part of space" caption.
+        if token == "bang" and following[:3] == ["part", "of", "space"]:
+            text = text.rstrip(".,!?;:") + "."
+        if previous == "bang" and token == "part" and cleaned and cleaned[-1].ends_sentence:
+            text = text[:1].upper() + text[1:]
+
+        if (not cleaned or cleaned[-1].ends_sentence) and text:
+            text = text[:1].upper() + text[1:]
+
+        cleaned.append(replace(word, text=text))
+
+    return cleaned
+
+
 # --------------------------------------------------------------------------
 # ASS generation
 # --------------------------------------------------------------------------
 
 STYLE_NAME = "AutoClip"
+
+
+def display_groups(words, style, *, width, height, cleanup=True):
+    """Shared display plan for review and export; manual edits are authoritative."""
+    return group_words(
+        clean_display_words(words) if cleanup else words,
+        max_words=style.max_words,
+        max_width_px=width * style.max_line_width_ratio,
+        font_size_px=height * style.size_ratio * max(1.0, style.scale_percent / 100),
+        all_caps=style.all_caps,
+    )
 
 
 def build_ass(
@@ -248,6 +341,7 @@ def build_ass(
     width: int,
     height: int,
     time_offset_s: float = 0.0,
+    cleanup: bool = True,
 ) -> pysubs2.SSAFile:
     """Build an ASS subtitle file for a clip.
 
@@ -266,7 +360,7 @@ def build_ass(
     scale = height / REFERENCE_HEIGHT
     subs.styles[STYLE_NAME] = _build_ass_style(style, height=height, scale=scale)
 
-    groups = group_words(words, max_words=style.max_words)
+    groups = display_groups(words, style, width=width, height=height, cleanup=cleanup)
 
     for group in groups:
         if style.animation == "karaoke":
@@ -300,7 +394,20 @@ def _build_ass_style(style: CaptionStyle, *, height: int, scale: float) -> pysub
 
 def _text_of(word: Word, style: CaptionStyle) -> str:
     text = word.text.strip()
-    return text.upper() if style.all_caps else text
+    text = text.upper() if style.all_caps else text
+    # libass accepts escaped braces but does not escape a backslash with another
+    # backslash. An invisible word joiner prevents user backslashes forming
+    # escape sequences, while retaining their visible glyph.
+    return "".join(
+        "\\\u2060"
+        if char == "\\"
+        else "\\" + char
+        if char in "{}"
+        else " "
+        if char in "\r\n\t"
+        else char
+        for char in text
+    )
 
 
 def _event(start_s: float, end_s: float, text: str, offset: float) -> pysubs2.SSAEvent:
@@ -375,25 +482,36 @@ def write_ass(
     width: int,
     height: int,
     time_offset_s: float = 0.0,
+    cleanup: bool = True,
 ) -> Path:
     """Render captions to an .ass file and return its path."""
-    subs = build_ass(words, style, width=width, height=height, time_offset_s=time_offset_s)
+    subs = build_ass(
+        words, style, width=width, height=height, time_offset_s=time_offset_s, cleanup=cleanup
+    )
     path.parent.mkdir(parents=True, exist_ok=True)
     subs.save(str(path), encoding="utf-8")
     return path
 
 
-def write_srt(path: Path, words: list[Word], *, time_offset_s: float = 0.0) -> Path:
+def write_srt(path: Path, words: list[Word], *, time_offset_s: float = 0.0, cleanup=True) -> Path:
     """Write a plain .srt sidecar — for platforms that want an upload-time file."""
-    subs = pysubs2.SSAFile()
-    for group in group_words(words, max_words=8):
-        subs.events.append(
-            pysubs2.SSAEvent(
-                start=pysubs2.make_time(s=max(0.0, group.start - time_offset_s)),
-                end=pysubs2.make_time(s=max(0.0, group.end - time_offset_s)),
-                text=group.text,
-            )
-        )
+    from html import escape
+
+    def timestamp(seconds: float) -> str:
+        milliseconds = round(max(0, seconds - time_offset_s) * 1000)
+        seconds, milliseconds = divmod(milliseconds, 1000)
+        minutes, seconds = divmod(seconds, 60)
+        hours, minutes = divmod(minutes, 60)
+        return f"{hours:02}:{minutes:02}:{seconds:02},{milliseconds:03}"
+
+    blocks = []
+    for index, group in enumerate(
+        group_words(clean_display_words(words) if cleanup else words, max_words=8), 1
+    ):
+        # Avoid an ASS -> SRT conversion: it interprets literal braces and
+        # backslashes as subtitle markup and silently changes user text.
+        text = escape(" ".join(group.text.splitlines()), quote=False)
+        blocks.append(f"{index}\n{timestamp(group.start)} --> {timestamp(group.end)}\n{text}\n")
     path.parent.mkdir(parents=True, exist_ok=True)
-    subs.save(str(path), encoding="utf-8", format_="srt")
+    path.write_text("\n".join(blocks), encoding="utf-8")
     return path

@@ -29,12 +29,14 @@ def client(autoclip_home, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClien
 
 
 @pytest.fixture
-def source() -> Source:
+def source(tmp_path) -> Source:
+    media = tmp_path / "video.mp4"
+    media.write_bytes(b"test-source")
     return store.create_source(
         Source(
             id=new_id(),
             type="upload",
-            path="C:/media/video.mp4",
+            path=str(media),
             title="Test source",
             duration_s=600.0,
             width=1920,
@@ -45,6 +47,21 @@ def source() -> Source:
 
 
 class TestHealthAndSystem:
+    def test_spa_cannot_serve_files_outside_static_root(self, tmp_path, monkeypatch):
+        directory = tmp_path / "static"
+        directory.mkdir()
+        (directory / "assets").mkdir()
+        (directory / "index.html").write_text("app", encoding="utf-8")
+        (tmp_path / "private.txt").write_text("must not be served", encoding="utf-8")
+        monkeypatch.setattr(app_module, "static_dir", lambda: directory)
+        monkeypatch.setenv(app_module.ENV_NO_WORKER, "1")
+        with TestClient(create_app()) as test_client:
+            response = test_client.get("/%2e%2e%5cprivate.txt")
+            assert "must not be served" not in response.text
+            assert response.status_code in (200, 404)
+            if sys.platform == "win32":
+                assert response.status_code == 404
+
     def test_health(self, client: TestClient) -> None:
         response = client.get("/api/health")
 
@@ -191,6 +208,27 @@ class TestJobs:
         fetched = client.get(f"/api/jobs/{job_id}").json()
         assert fetched["status"] == "queued"
         assert fetched["source"]["title"] == "Test source"
+        assert fetched["elapsed_s"] is None
+        assert fetched["stage_timings"] == {}
+
+    def test_fetch_exposes_total_and_stage_timings(
+        self, client: TestClient, source: Source
+    ) -> None:
+        job = store.create_job(
+            Job(
+                id=new_id(),
+                source_id=source.id,
+                status="done",
+                started_at="2026-11-29T10:00:00+00:00",
+                finished_at="2026-11-29T10:02:03+00:00",
+                stage_timings={"prepare": 3.25, "highlights": 100.5},
+            )
+        )
+
+        fetched = client.get(f"/api/jobs/{job.id}").json()
+
+        assert fetched["elapsed_s"] == 123
+        assert fetched["stage_timings"] == {"prepare": 3.25, "highlights": 100.5}
 
     def test_overrides_are_applied(self, client: TestClient, source: Source) -> None:
         response = client.post(
@@ -253,6 +291,79 @@ class TestJobs:
 
 
 class TestClips:
+    def test_reexports_have_distinct_paths_and_preserve_old_files(
+        self, client, job_with_clips, monkeypatch
+    ):
+        from pathlib import Path
+
+        from autoclip.api import clips as module
+        from autoclip.pipeline.reframe.croppath import centre_crop
+        from autoclip.pipeline.runner import JobWorkspace
+        from autoclip.pipeline.transcript import Transcript, Word
+
+        clip = store.list_clips(job_with_clips.id)[0]
+        Transcript(words=[Word("Hello", 60, 61)] * 200).save(JobWorkspace(clip.job_id).transcript)
+        monkeypatch.setattr(module, "_crop_path_for", lambda *args: centre_crop(1920, 1080, 40))
+
+        def render(request, **kwargs):
+            request.destination.parent.mkdir(parents=True, exist_ok=True)
+            request.destination.write_bytes(request.style.key.encode())
+
+        monkeypatch.setattr(module.export_module, "export_clip", render)
+        first = client.post(f"/api/clips/{clip.id}/export", json={"style": "bold_pop"})
+        second = client.post(f"/api/clips/{clip.id}/export", json={"style": "clean_lower"})
+        assert first.status_code == second.status_code == 201
+        records = [store.get_export(response.json()["id"]) for response in (first, second)]
+        assert records[0].path != records[1].path
+        assert Path(records[0].path).read_bytes() == b"bold_pop"
+        assert Path(records[1].path).read_bytes() == b"clean_lower"
+
+    def test_trim_preserves_caption_edits_and_reconciles_the_range(
+        self, client, job_with_clips, monkeypatch
+    ):
+        from autoclip.api import clips as module
+        from autoclip.db.models import ClipEdit
+        from autoclip.pipeline.reframe.croppath import centre_crop
+        from autoclip.pipeline.runner import JobWorkspace
+        from autoclip.pipeline.transcript import Transcript, Word
+
+        clip = store.list_clips(job_with_clips.id)[0]
+        words = [Word(text=f"word{i}", start=i, end=i + 0.8) for i in range(600)]
+        Transcript(words=words).save(JobWorkspace(clip.job_id).transcript)
+        store.update_clip(clip.id, start_word=60, end_word=99)
+        store.upsert_clip_edit(
+            ClipEdit(
+                clip_id=clip.id,
+                edited_words=[{"text": "Corrected", "start": 65, "end": 65.8}],
+                caption_style="karaoke_fill",
+            )
+        )
+        stale = centre_crop(1920, 1080, 40)
+        stale.source_start_s, stale.source_end_s, stale.ratio = 60, 100, "9:16"
+        stale.save(JobWorkspace(clip.job_id).crop_path(clip.id))
+        calls = []
+
+        def reframe(*args, **kwargs):
+            calls.append(kwargs)
+            return centre_crop(1920, 1080, kwargs["end_s"] - kwargs["start_s"])
+
+        monkeypatch.setattr(module, "build_crop_path", reframe)
+        response = client.patch(f"/api/clips/{clip.id}", json={"start_s": 64, "end_s": 105})
+        assert response.status_code == 200
+        edited = client.get(f"/api/clips/{clip.id}/words").json()
+        assert edited[0]["text"] == "Corrected"
+        assert [word["text"] for word in edited[1:]] == [f"word{i}" for i in range(100, 105)]
+        assert response.json()["caption_style"] == "karaoke_fill"
+        crop = client.get(f"/api/clips/{clip.id}/crop-path").json()
+        assert crop["source_start_s"] == 64
+        assert crop["source_end_s"] == 105
+        assert len(calls) == 1
+
+    def test_trim_outside_source_is_rejected(self, client, job_with_clips):
+        clip = store.list_clips(job_with_clips.id)[0]
+        response = client.patch(f"/api/clips/{clip.id}", json={"end_s": 601})
+        assert response.status_code == 400
+
     @pytest.fixture
     def job_with_clips(self, source: Source) -> Job:
         job = store.create_job(Job(id=new_id(), source_id=source.id, status="done"))
@@ -362,6 +473,32 @@ class TestClips:
 
 
 class TestProviderStatus:
+    def test_invalid_provider_update_does_not_corrupt_saved_settings(self, client):
+        before = client.get("/api/settings").json()
+        response = client.put(
+            "/api/settings",
+            json={
+                "whisper": {"model": "large-v3"},
+                "providers": {"openai": {"model": None}},
+            },
+        )
+        assert response.status_code == 400
+        after = client.get("/api/settings")
+        assert after.status_code == 200
+        assert after.json()["whisper"] == before["whisper"]
+        assert after.json()["providers"] == before["providers"]
+
+    @pytest.mark.parametrize(
+        "clips",
+        [
+            {"min_duration_s": -10, "max_duration_s": -5},
+            {"max_clips": 0},
+            {"max_clips": -1},
+        ],
+    )
+    def test_invalid_clip_settings_are_rejected(self, client, clips):
+        assert client.put("/api/settings", json={"clips": clips}).status_code == 400
+
     def test_reports_every_provider(self, client: TestClient, fake_keyring) -> None:
         statuses = client.get("/api/providers/status").json()
 

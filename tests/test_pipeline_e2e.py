@@ -22,6 +22,7 @@ Use something short — a few minutes. Transcription dominates the runtime.
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -55,7 +56,7 @@ class ScriptedProvider(LLMProvider):
     """Stands in for the LLM, returning spans anchored to the real transcript.
 
     Deliberately returns two overlapping candidates and one that is far too
-    short, so dedupe and duration clamping are exercised rather than bypassed.
+    short, so dedupe and short-candidate rejection are exercised rather than bypassed.
     """
 
     name = "scripted"
@@ -75,6 +76,8 @@ class ScriptedProvider(LLMProvider):
         self.calls += 1
         first, last = window.first_word, window.last_word
         span = max(1, (last - first) // 4)
+        opening = re.search(rf"\[{first}\]([^\s]+)", window.text)
+        opening_hook = opening.group(1) if opening else ""
 
         return ClipCandidates.model_validate(
             {
@@ -83,7 +86,7 @@ class ScriptedProvider(LLMProvider):
                         "start_word_index": first,
                         "end_word_index": min(last, first + span),
                         "title": "Opening stretch",
-                        "hook": "first words",
+                        "hook": opening_hook,
                         "score": 91,
                         "reason": "Scripted candidate covering the start of the window.",
                     },
@@ -104,8 +107,8 @@ class ScriptedProvider(LLMProvider):
                         "reason": "Scripted candidate from later in the window.",
                     },
                     {
-                        # Two words long — must be dropped or extended, never
-                        # exported as a sub-second clip.
+                        # Two words long — must be dropped, never padded with
+                        # unrelated speech or exported as a sub-second clip.
                         "start_word_index": first,
                         "end_word_index": min(last, first + 2),
                         "title": "Far too short",
@@ -375,6 +378,13 @@ class TestResume:
 
         workspace = pipeline_result["workspace"]
         transcript_mtime = workspace.transcript.stat().st_mtime
+        exports_before = {
+            clip.id: [
+                (row.id, row.path, Path(row.path).stat().st_mtime_ns)
+                for row in store.list_exports(clip.id)
+            ]
+            for clip in pipeline_result["clips"]
+        }
 
         # Re-running the *same* job is exactly what the retry endpoint does; a
         # new job id would get a fresh workspace and prove nothing.
@@ -395,3 +405,11 @@ class TestResume:
 
         assert workspace.transcript.stat().st_mtime == transcript_mtime
         assert provider.calls == 0, "Highlight detection re-ran despite existing clips."
+        exports_after = {
+            clip.id: [
+                (row.id, row.path, Path(row.path).stat().st_mtime_ns)
+                for row in store.list_exports(clip.id)
+            ]
+            for clip in pipeline_result["clips"]
+        }
+        assert exports_after == exports_before, "Resume rerendered or duplicated completed exports."

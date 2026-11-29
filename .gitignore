@@ -27,6 +27,7 @@ backend/autoclip/static/
 
 # AutoClip runtime artifacts
 .autoclip/
+comparison-results/
 *.db
 *.sqlite3
 

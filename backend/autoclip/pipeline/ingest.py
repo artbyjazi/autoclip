@@ -103,10 +103,13 @@ def ingest_youtube(
 
     options: dict = {
         "format": settings.ytdlp_format,
+        "js_runtimes": {"node": {}, "deno": {}},
+        "noplaylist": True,
+        "color": {"stderr": "never", "stdout": "never"},
         "outtmpl": str(target_dir / "source.%(ext)s"),
         "merge_output_format": "mp4",
         "quiet": True,
-        "no_warnings": True,
+        "no_warnings": False,
         "noprogress": True,
         "progress_hooks": [hook],
         "retries": 3,
@@ -156,7 +159,21 @@ def ingest_youtube(
 
 def _translate_ytdlp_error(exc: Exception, settings: IngestSettings) -> IngestError:
     """Turn a yt-dlp failure into something the user can act on."""
-    message = str(exc).lower()
+    clean_error = re.sub(r"\x1b\[[0-9;]*m", "", str(exc))
+    message = clean_error.lower()
+
+    if "requested format is not available" in message:
+        return IngestError(
+            "YouTube did not expose a downloadable format matching the selection.",
+            hint=(
+                "Check that Node.js is on PATH and install the matching local challenge "
+                'solver with `uv sync --extra gpu --extra dev`. '
+                "If this persists with browser cookies enabled, try setting "
+                "Settings > Ingest > YouTube cookies from to None for a public video. "
+                "The signed-in session may expose different formats.\n\n"
+                f"Original error: {clean_error}"
+            ),
+        )
 
     if any(marker in message for marker in _BOT_CHECK_MARKERS):
         if settings.cookies_from_browser:
@@ -194,7 +211,7 @@ def _translate_ytdlp_error(exc: Exception, settings: IngestSettings) -> IngestEr
         hint=(
             "YouTube changes frequently and yt-dlp is updated often. Try "
             "`autoclip update-ytdlp` to pull the latest version.\n\n"
-            f"Original error: {exc}"
+            f"Original error: {clean_error}"
         ),
     )
 

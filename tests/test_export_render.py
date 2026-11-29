@@ -301,6 +301,14 @@ class TestMultiSegmentRender:
 
 
 class TestEncoding:
+    def test_software_encoder_has_a_bitrate_ceiling(self) -> None:
+        settings = ExportSettings(prefer_hardware_encoder=False)
+
+        args = export.encoder_args(settings)
+
+        assert args[args.index("-maxrate") + 1] == "8M"
+        assert args[args.index("-bufsize") + 1] == "16M"
+
     def test_software_encoder_path(self, source_video, words, tmp_path) -> None:
         settings = ExportSettings(prefer_hardware_encoder=False)
         destination = tmp_path / "x264.mp4"
@@ -414,3 +422,40 @@ def _frame_signature(video: Path, timestamp: float) -> str:
         check=True,
     )
     return result.stdout.strip()
+
+
+@pytest.mark.parametrize("ratio", ["9:16", "1:1", "16:9"])
+def test_audio_only_renders_background_captions_and_audio(source_video, tmp_path, ratio):
+    audio = tmp_path / "source.wav"
+    ffmpeg.run(["-i", str(source_video), "-vn", "-c:a", "pcm_s16le", str(audio)])
+    width, height = export.ratio_dimensions(ratio)
+    request = make_request(
+        audio,
+        tmp_path / "audio.mp4",
+        centre_crop(width, height, 5),
+        [Word("Audio-only captions.", 2, 7)],
+        ratio=ratio,
+        has_video=False,
+    )
+    export.export_clip(request, work_dir=tmp_path / "work")
+    info = ffmpeg.probe(request.destination)
+    assert info.has_video and info.has_audio
+    assert (info.width, info.height) == (width, height)
+    assert info.duration_s == pytest.approx(5, abs=0.35)
+
+
+def test_literal_caption_override_cannot_hide_text(source_video, tmp_path):
+    style = captions.get_style("clean_lower")
+    path = centre_crop(SOURCE_W, SOURCE_H, 5)
+    blank = make_request(source_video, tmp_path / "blank.mp4", path, [], style=style)
+    literal = make_request(
+        source_video,
+        tmp_path / "literal.mp4",
+        path,
+        [Word(r"{\alpha&HFF&}VISIBLE", 2, 7)],
+        style=style,
+        words_are_edited=True,
+    )
+    export.export_clip(blank, work_dir=tmp_path / "work")
+    export.export_clip(literal, work_dir=tmp_path / "work")
+    assert _frame_signature(blank.destination, 1) != _frame_signature(literal.destination, 1)

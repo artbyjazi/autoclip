@@ -178,11 +178,59 @@ class TestAssGeneration:
 
     def test_clean_lower_emits_one_event_per_group(self, words: list[Word]) -> None:
         style = captions.get_style("clean_lower")
-        groups = captions.group_words(words, max_words=style.max_words)
+        groups = captions.group_words(
+            captions.clean_display_words(words),
+            max_words=style.max_words,
+            max_width_px=1080 * style.max_line_width_ratio,
+            font_size_px=1920 * style.size_ratio * max(1.0, style.scale_percent / 100),
+            all_caps=style.all_caps,
+        )
 
         subs = captions.build_ass(words, style, width=1080, height=1920)
 
         assert len(subs.events) == len(groups)
+
+    def test_bold_pop_active_word_scale_is_stable(self) -> None:
+        assert captions.get_style("bold_pop").scale_percent == 112
+
+
+class TestDisplayCleanup:
+    @pytest.fixture
+    def words(self) -> list[Word]:
+        return evenly_spaced(["the", "quick", "brown", "fox", "jumps", "over."])
+
+    def test_glossary_and_duplicate_cleanup_preserve_timings(self) -> None:
+        words = evenly_spaced(["the", "epic", "of", "galaxy", "were", "that", "formed", "JWST"])
+
+        cleaned = captions.clean_display_words(words)
+
+        assert [word.text for word in cleaned] == [
+            "The",
+            "epoch",
+            "of",
+            "galaxy",
+            "were",
+            "formed",
+            "JWST",
+        ]
+        assert cleaned[-1].start == words[-1].start
+
+    def test_big_bang_run_on_becomes_two_caption_groups(self) -> None:
+        words = evenly_spaced(["after", "the", "Big", "Bang", "part", "of", "space"])
+
+        cleaned = captions.clean_display_words(words)
+        groups = captions.group_words(cleaned, max_words=10)
+
+        assert [group.text for group in groups] == ["After the Big Bang.", "Part of space"]
+
+    def test_rendered_width_breaks_long_phrases_before_word_limit(self) -> None:
+        words = evenly_spaced(["extraordinarily", "distant", "galaxies"])
+
+        groups = captions.group_words(
+            words, max_words=4, max_width_px=500, font_size_px=100, all_caps=True
+        )
+
+        assert len(groups) > 1
 
     def test_boxed_uses_an_opaque_border_style(self, words: list[Word]) -> None:
         subs = captions.build_ass(words, captions.get_style("boxed"), width=1080, height=1920)
@@ -218,3 +266,39 @@ class TestAssGeneration:
 
         assert path.exists()
         assert len(pysubs2.load(str(path), encoding="utf-8").events) > 0
+
+    def test_manual_caption_edits_survive_export(self, tmp_path) -> None:
+        words = evenly_spaced(["the", "epic", "of", "JWST."])
+        style = captions.get_style("boxed")
+        groups = captions.display_groups(words, style, width=1080, height=1920, cleanup=False)
+        assert " ".join(group.text for group in groups) == "the epic of JWST."
+        subs = captions.build_ass(words, style, width=1080, height=1920, cleanup=False)
+        assert "epic" in " ".join(event.text for event in subs.events).lower()
+        path = captions.write_srt(tmp_path / "edited.srt", words, cleanup=False)
+        assert "the epic of JWST." in path.read_text(encoding="utf-8")
+
+    def test_glossary_cleanup_preserves_sentence_punctuation(self) -> None:
+        words = evenly_spaced(["JWST."])
+        assert captions.clean_display_words(words)[0].text == "JWST."
+
+    @pytest.mark.parametrize("style_key", ["boxed", "bold_pop", "karaoke_fill"])
+    def test_caption_text_cannot_inject_ass_tags(self, style_key):
+        words = evenly_spaced([r"{\p1}", r"literal\Ntext", "braces{}"])
+        subs = captions.build_ass(
+            words, captions.get_style(style_key), width=1080, height=1920, cleanup=False
+        )
+        assert subs.events
+        assert any(r"\{" in event.text for event in subs.events)
+        for event in subs.events:
+            assert r"{\p1}" not in event.text
+            assert r"\N" not in event.text
+
+    def test_literal_backslash_remains_visible_and_srt_preserves_braces(self, tmp_path):
+        text = r"literal\N {braces} <i>text</i>"
+        word = Word(text=text, start=0, end=1)
+        safe = captions._text_of(word, captions.get_style("clean_lower"))
+        assert safe.replace("\u2060", "").replace(r"\{", "{").replace(r"\}", "}") == text
+        path = captions.write_srt(tmp_path / "literal.srt", [word], cleanup=False)
+        content = path.read_text(encoding="utf-8")
+        assert r"literal\N {braces}" in content
+        assert "&lt;i&gt;text&lt;/i&gt;" in content

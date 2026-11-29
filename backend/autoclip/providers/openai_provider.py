@@ -14,12 +14,13 @@ from .base import DetectionConfig, LLMProvider, ProviderError, ProviderStatus
 
 log = logging.getLogger(__name__)
 
-DEFAULT_MODEL = "gpt-4o"
+DEFAULT_MODEL = "gpt-6.2-sol"
 
 SUGGESTED_MODELS = [
-    "gpt-4o",
-    "gpt-4o-mini",
-    "o4-mini",
+    "gpt-6.2-sol",
+    "gpt-6.2-astra",
+    "gpt-6.1-terra",
+    "gpt-6-luna",
 ]
 
 #: Ready-made endpoints for the settings UI. Users can enter any other URL.
@@ -70,12 +71,15 @@ class OpenAIProvider(LLMProvider):
         client = self._client()
         request = {
             "model": self.model,
-            "temperature": config.temperature,
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
             ],
         }
+        # Current reasoning models reject custom sampling temperatures.
+        # Keep the parameter for legacy models and other compatible vendors.
+        if not self.model.startswith(("gpt-5", "gpt-6", "o1", "o3", "o4")):
+            request["temperature"] = config.temperature
         # Only OpenAI's own endpoint reliably honours this; other vendors 400 on
         # it, so a failed request is retried once without it.
         try:
@@ -105,7 +109,9 @@ class OpenAIProvider(LLMProvider):
         try:
             client = self._client()
             models = await client.models.list()
-            names = sorted(m.id for m in models.data)[:50]
+            available = {m.id for m in models.data}
+            preferred = [name for name in SUGGESTED_MODELS if name in available]
+            names = preferred + sorted(available - set(preferred))
         except Exception as exc:
             return ProviderStatus(name=self.name, available=False, detail=str(exc)[:200])
         return ProviderStatus(
@@ -118,7 +124,9 @@ class OpenAIProvider(LLMProvider):
 
 def _is_unsupported_parameter(exc: Exception) -> bool:
     lowered = str(exc).lower()
-    return "response_format" in lowered or "unsupported" in lowered or "unrecognized" in lowered
+    return "response_format" in lowered and any(
+        marker in lowered for marker in ("unsupported", "unrecognized", "not supported", "unknown")
+    )
 
 
 def _translate(exc: Exception, provider: str, model: str) -> ProviderError:
@@ -131,6 +139,8 @@ def _translate(exc: Exception, provider: str, model: str) -> ProviderError:
             provider=provider,
             hint="Re-add it with `autoclip config set-secret openai`.",
         )
+    if "insufficient_quota" in lowered or "billing" in lowered:
+        return ProviderError("The account has no remaining quota.", provider=provider)
     if "429" in lowered or "rate limit" in lowered:
         return ProviderError(
             "Rate limit reached.",
