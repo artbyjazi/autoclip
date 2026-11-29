@@ -396,13 +396,22 @@ class PipelineRunner:
 
         provider_name = self.job.provider or self.settings.active_provider
         config = detection_config(self.settings)
+        if self.job.campaign:
+            from ..campaigns import Campaign, selection_guidance
+
+            config.campaign_guidance = selection_guidance(
+                Campaign.model_validate(self.job.campaign)
+            )
         provider_settings = self.settings.providers.get(provider_name, ProviderSettings())
+        config_key = asdict(config)
+        if not config.campaign_guidance:
+            config_key.pop("campaign_guidance")  # Preserve existing generic-job cache keys.
         highlight_key = cache.fingerprint(
             [
                 "highlights-v3",
                 asdict(transcript),
                 [asdict(silence) for silence in silences],
-                asdict(config),
+                config_key,
                 provider_name,
                 provider_settings.model,
                 provider_settings.base_url,

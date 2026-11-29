@@ -8,6 +8,7 @@ import { Ingest } from './pages/Ingest'
 import { JobProgress } from './pages/JobProgress'
 import { Review } from './pages/Review'
 import { Settings } from './pages/Settings'
+import { Campaigns } from './pages/Campaigns'
 
 const router = createBrowserRouter([
   {
@@ -18,6 +19,7 @@ const router = createBrowserRouter([
       { path: 'jobs/:jobId', element: <JobProgress /> },
       { path: 'jobs/:jobId/clips', element: <Review /> },
       { path: 'settings', element: <Settings /> },
+      { path: 'campaigns', element: <Campaigns /> },
     ],
   },
 ])

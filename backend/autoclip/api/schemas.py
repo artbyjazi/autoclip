@@ -73,6 +73,7 @@ class JobSettingsIn(BaseModel):
 
 class JobCreateIn(BaseModel):
     source_id: str
+    campaign_id: str | None = None
     settings: JobSettingsIn = Field(default_factory=JobSettingsIn)
 
 
@@ -84,6 +85,7 @@ class JobOut(BaseModel):
     progress: float
     error: str | None = None
     provider: str
+    campaign: dict[str, Any] | None = None
     created_at: str
     updated_at: str
     started_at: str | None = None
@@ -102,6 +104,7 @@ class JobOut(BaseModel):
             progress=job.progress,
             error=job.error,
             provider=job.provider,
+            campaign=job.campaign,
             created_at=job.created_at,
             updated_at=job.updated_at,
             started_at=job.started_at,

@@ -5,6 +5,24 @@
  * base URL to configure and no CORS to negotiate.
  */
 
+export interface Campaign {
+  id?: string
+  name: string
+  category: 'general' | 'gaming' | 'technology' | 'business' | 'education' | 'entertainment'
+  status: 'active' | 'archived'
+  objective: string
+  instructions: string
+  requirements: string[]
+  restrictions: string[]
+  unconfirmed: string[]
+  review_checks: string[]
+  source_urls: string[]
+  platform_tags: Record<string, string>
+  min_duration_s: number | null
+  max_duration_s: number | null
+  [key: string]: unknown
+}
+
 export interface Source {
   id: string
   type: string
@@ -249,10 +267,14 @@ export const api = {
   listJobs: (limit = 25) => request<Job[]>(`/api/jobs?limit=${limit}`),
   getJob: (id: string) => request<Job>(`/api/jobs/${id}`),
 
-  createJob: (sourceId: string, settings: JobSettingsOverrides = {}) =>
+  listCampaigns: () => request<Campaign[]>('/api/campaigns'),
+  saveCampaign: (campaign: Campaign) => request<Campaign>(campaign.id ? `/api/campaigns/${campaign.id}` : '/api/campaigns', {
+    method: campaign.id ? 'PUT' : 'POST', body: JSON.stringify(campaign),
+  }),
+  createJob: (sourceId: string, settings: JobSettingsOverrides = {}, campaignId?: string) =>
     request<Job>('/api/jobs', {
       method: 'POST',
-      body: JSON.stringify({ source_id: sourceId, settings }),
+      body: JSON.stringify({ source_id: sourceId, settings, campaign_id: campaignId || null }),
     }),
 
   cancelJob: (id: string) => request<Job>(`/api/jobs/${id}/cancel`, { method: 'POST' }),

@@ -82,8 +82,8 @@ def create_job(job: Job) -> Job:
             """
             INSERT INTO jobs (id, source_id, status, current_stage, progress, error,
                               provider, settings_json, stage_timings_json, created_at,
-                              updated_at, started_at, finished_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                              updated_at, started_at, finished_at, campaign_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 job.id,
@@ -99,9 +99,34 @@ def create_job(job: Job) -> Job:
                 job.updated_at,
                 job.started_at,
                 job.finished_at,
+                json.dumps(job.campaign, ensure_ascii=False) if job.campaign else None,
             ),
         )
     return job
+
+
+def list_campaigns() -> list[dict]:
+    with connection() as conn:
+        rows = conn.execute("SELECT id, profile_json FROM campaigns ORDER BY id").fetchall()
+    return [{"id": row["id"], **json.loads(row["profile_json"])} for row in rows]
+
+
+def get_campaign(campaign_id: str) -> dict | None:
+    with connection() as conn:
+        row = conn.execute(
+            "SELECT profile_json FROM campaigns WHERE id = ?", (campaign_id,)
+        ).fetchone()
+    return {"id": campaign_id, **json.loads(row["profile_json"])} if row else None
+
+
+def put_campaign(campaign_id: str, profile: dict) -> dict:
+    with connection() as conn:
+        conn.execute(
+            "INSERT INTO campaigns (id, profile_json) VALUES (?, ?) "
+            "ON CONFLICT(id) DO UPDATE SET profile_json = excluded.profile_json",
+            (campaign_id, json.dumps(profile, ensure_ascii=False)),
+        )
+    return {"id": campaign_id, **profile}
 
 
 def get_job(job_id: str) -> Job | None:

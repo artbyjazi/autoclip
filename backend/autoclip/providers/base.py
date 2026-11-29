@@ -119,6 +119,7 @@ class DetectionConfig:
     prompt_version: str = "highlight_v2"
     #: Extraction benefits from low sampling variance; callers can override.
     temperature: float = 0.0
+    campaign_guidance: str = ""
 
 
 @dataclass
@@ -253,7 +254,8 @@ def render_window_prompt(window: TranscriptWindow, config: DetectionConfig) -> s
         )
 
     return (
-        f"Transcript section, words {window.first_word} to {window.last_word}.\n"
+        (f"{config.campaign_guidance}\n\n" if config.campaign_guidance else "")
+        + f"Transcript section, words {window.first_word} to {window.last_word}.\n"
         f"Each word is tagged with its index as [index]word.\n"
         "The following (start-end s) values are measured source times. "
         "Compute duration as the last word's end minus the first word's start.\n"
