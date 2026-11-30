@@ -250,12 +250,8 @@ async def detect(
         )
 
     if not candidates:
-        raise HighlightError(
-            f"{provider.name} completed {len(windows)} highlight windows but proposed no clips. "
-            f"Transcript language: {transcript.language or 'undetermined'}. "
-            "Review transcription quality, language and clip duration settings. "
-            + (" ".join(quality_warnings) if quality_warnings else "")
-        )
+        log.info("No highlights proposed in %d successfully processed windows.", len(windows))
+        return []
 
     log.info("Providers proposed %d raw candidates.", len(candidates))
     decisions: list[dict] = []
@@ -274,10 +270,7 @@ async def detect(
         for decision in decisions:
             status = decision["status"]
             counts[status] = counts.get(status, 0) + 1
-        raise HighlightError(
-            f"{provider.name} proposed {len(candidates)} candidates, but none passed "
-            f"editorial validation: {counts}. See highlights_diagnostics.json in the job workspace."
-        )
+        log.info("No candidates passed editorial validation: %s", counts)
     return clips
 
 
@@ -343,6 +336,16 @@ def build_clips(
             boundary.end_word,
             candidate.score,
             hook_status=hook_status,
+            ideal_min_duration_s=(
+                (config.preferred_min_duration_s or config.min_duration_s)
+                if config.campaign_duration_ranking
+                else IDEAL_MIN_DURATION_S
+            ),
+            ideal_max_duration_s=(
+                (config.preferred_max_duration_s or config.max_duration_s)
+                if config.campaign_duration_ranking
+                else IDEAL_MAX_DURATION_S
+            ),
         )
         decision.update(score=score, penalties=penalties, hook_status=hook_status)
         decision["refined_range"] = {
@@ -440,6 +443,8 @@ def _editorial_score(
     raw_score: int,
     *,
     hook_status: str,
+    ideal_min_duration_s: float = IDEAL_MIN_DURATION_S,
+    ideal_max_duration_s: float = IDEAL_MAX_DURATION_S,
 ) -> tuple[int, list[str]]:
     """Apply reproducible penalties to a model's subjective score."""
     penalties: list[tuple[int, str]] = []
@@ -475,10 +480,10 @@ def _editorial_score(
         penalties.append((5, "long consecutive repetition needs transcript review"))
 
     duration = transcript.words[end_word].end - transcript.words[start_word].start
-    if duration > IDEAL_MAX_DURATION_S:
-        amount = min(20, max(5, round(duration - IDEAL_MAX_DURATION_S)))
-        penalties.append((amount, f"{duration:.1f}s exceeds the {IDEAL_MAX_DURATION_S:.0f}s ideal"))
-    elif duration < IDEAL_MIN_DURATION_S:
+    if duration > ideal_max_duration_s:
+        amount = min(20, max(5, round(duration - ideal_max_duration_s)))
+        penalties.append((amount, f"{duration:.1f}s exceeds the {ideal_max_duration_s:.0f}s ideal"))
+    elif duration < ideal_min_duration_s:
         penalties.append((5, f"{duration:.1f}s is shorter than the ideal range"))
 
     score = max(0, min(100, raw_score - sum(amount for amount, _ in penalties)))

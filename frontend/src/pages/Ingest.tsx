@@ -6,6 +6,7 @@ import {
   api,
   formatDuration,
   type Job,
+  type Campaign,
   type JobSettingsOverrides,
   type ProviderStatus,
 } from '../api'
@@ -17,6 +18,8 @@ export function Ingest() {
   const [busy, setBusy] = useState<'url' | 'file' | null>(null)
   const [error, setError] = useState<ApiError | Error | null>(null)
   const [jobs, setJobs] = useState<Job[]>([])
+  const [campaigns, setCampaigns] = useState<Campaign[]>([])
+  const [campaignId, setCampaignId] = useState('')
   const [providers, setProviders] = useState<ProviderStatus[]>([])
   const [overrides, setOverrides] = useState<JobSettingsOverrides>({})
   const [advancedOpen, setAdvancedOpen] = useState(false)
@@ -26,6 +29,7 @@ export function Ingest() {
   useEffect(() => {
     api.listJobs(8).then(setJobs).catch(() => undefined)
     api.providerStatus().then(setProviders).catch(() => undefined)
+    api.listCampaigns().then(setCampaigns).catch((err) => setError(err as Error))
   }, [])
 
   const start = useCallback(
@@ -34,7 +38,7 @@ export function Ingest() {
       setError(null)
       try {
         const source = await run()
-        const job = await api.createJob(source.id, overrides)
+        const job = await api.createJob(source.id, overrides, campaignId)
         navigate(`/jobs/${job.id}`)
       } catch (err) {
         setError(err as Error)
@@ -42,7 +46,7 @@ export function Ingest() {
         setBusy(null)
       }
     },
-    [navigate, overrides],
+    [navigate, overrides, campaignId],
   )
 
   const submitUrl = (event: React.FormEvent) => {
@@ -54,6 +58,7 @@ export function Ingest() {
   const submitFile = (file: File) => void start('file', () => api.uploadSource(file))
 
   const usableProvider = providers.find((p) => p.available)
+  const selectedCampaign = campaigns.find((c) => c.id === campaignId)
 
   return (
     <div className="pt-14">
@@ -67,6 +72,25 @@ export function Ingest() {
           <span className="italic text-sodium-500">Shorts</span> out.
         </h1>
       </div>
+
+      <section className="mt-10 max-w-3xl">
+        <Selector label="Campaign" value={campaignId} onChange={setCampaignId} options={[
+          { value: '', label: 'Generic highlights' },
+          ...campaigns.filter((c) => c.status === 'active').map((c) => ({ value: c.id!, label: c.name })),
+        ]} />
+        <a className="mt-2 inline-block text-sm text-sodium-500 underline" href="/campaigns">Manage campaigns</a>
+        {selectedCampaign && <div className="mt-4 border-l-2 border-sodium-600 pl-4 text-sm text-ink-300">
+          <p>{selectedCampaign.objective}</p>
+          <p className="mt-1">Source eligibility is not verified. Confirm the channel, freshness and footage before use.</p>
+          {selectedCampaign.source_urls.filter(Boolean).map((source) => <p key={source} className="mt-1">Authorised source: {source}</p>)}
+          {(selectedCampaign.min_duration_s || selectedCampaign.max_duration_s) && <p className="mt-1">Detection limits: {selectedCampaign.min_duration_s ?? 'default'}–{selectedCampaign.max_duration_s ?? 'default'} seconds; project options can override this.</p>}
+          {(selectedCampaign.preferred_min_duration_s || selectedCampaign.preferred_max_duration_s) && <p className="mt-1">Editorial preference: {selectedCampaign.preferred_min_duration_s ?? 'unspecified'}–{selectedCampaign.preferred_max_duration_s ?? 'unspecified'} seconds. Used as detection defaults where campaign limits are absent; project options can override them.</p>}
+          {[...selectedCampaign.requirements, ...selectedCampaign.restrictions].map((item, i) => <p key={i} className="mt-1">• {item}</p>)}
+          {Object.entries(selectedCampaign.platform_tags).map(([platform, tag]) => <p key={platform}>{platform}: {tag}</p>)}
+          <p className="mt-2">Manual review required: {selectedCampaign.review_checks.join('; ') || 'source and visual context'}.</p>
+          {selectedCampaign.unconfirmed.length > 0 && <p className="mt-2">Unconfirmed: {selectedCampaign.unconfirmed.join('; ')}.</p>}
+        </div>}
+      </section>
 
       <div className="mt-16 grid gap-x-16 gap-y-12 lg:grid-cols-[1.35fr_1fr]">
         {/* URL */}

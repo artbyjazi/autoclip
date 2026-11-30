@@ -5,6 +5,26 @@
  * base URL to configure and no CORS to negotiate.
  */
 
+export interface Campaign {
+  id?: string
+  name: string
+  category: 'general' | 'gaming' | 'technology' | 'business' | 'education' | 'entertainment'
+  status: 'active' | 'archived'
+  objective: string
+  instructions: string
+  requirements: string[]
+  restrictions: string[]
+  unconfirmed: string[]
+  review_checks: string[]
+  source_urls: string[]
+  platform_tags: Record<string, string>
+  min_duration_s: number | null
+  max_duration_s: number | null
+  preferred_min_duration_s?: number | null
+  preferred_max_duration_s?: number | null
+  [key: string]: unknown
+}
+
 export interface Source {
   id: string
   type: string
@@ -31,6 +51,8 @@ export interface Job {
   progress: number
   error: string | null
   provider: string
+  campaign?: Campaign | null
+  warnings: string[]
   created_at: string
   updated_at: string
   started_at: string | null
@@ -67,6 +89,8 @@ export interface Clip {
   reason: string
   status: ClipStatus
   user_trimmed: boolean
+  visual_review_required: boolean
+  visual_review_status: 'pending' | 'reviewed' | 'issue_found'
   caption_style: string
   ratio: string
   exports: ExportRecord[]
@@ -249,10 +273,17 @@ export const api = {
   listJobs: (limit = 25) => request<Job[]>(`/api/jobs?limit=${limit}`),
   getJob: (id: string) => request<Job>(`/api/jobs/${id}`),
 
-  createJob: (sourceId: string, settings: JobSettingsOverrides = {}) =>
+  listCampaigns: () => request<Campaign[]>('/api/campaigns'),
+  previewCampaign: (campaign: Campaign) => request<{ core: string; selection_guidance: string }>('/api/campaigns/preview', {
+    method: 'POST', body: JSON.stringify(campaign),
+  }),
+  saveCampaign: (campaign: Campaign) => request<Campaign>(campaign.id ? `/api/campaigns/${campaign.id}` : '/api/campaigns', {
+    method: campaign.id ? 'PUT' : 'POST', body: JSON.stringify(campaign),
+  }),
+  createJob: (sourceId: string, settings: JobSettingsOverrides = {}, campaignId?: string) =>
     request<Job>('/api/jobs', {
       method: 'POST',
-      body: JSON.stringify({ source_id: sourceId, settings }),
+      body: JSON.stringify({ source_id: sourceId, settings, campaign_id: campaignId || null }),
     }),
 
   cancelJob: (id: string) => request<Job>(`/api/jobs/${id}/cancel`, { method: 'POST' }),
@@ -267,7 +298,7 @@ export const api = {
 
   patchClip: (
     clipId: string,
-    patch: { start_s?: number; end_s?: number; title?: string; status?: ClipStatus },
+    patch: { start_s?: number; end_s?: number; title?: string; status?: ClipStatus; visual_review_status?: Clip['visual_review_status'] },
   ) => request<Clip>(`/api/clips/${clipId}`, { method: 'PATCH', body: JSON.stringify(patch) }),
 
   patchCaptions: (

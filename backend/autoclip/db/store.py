@@ -82,8 +82,8 @@ def create_job(job: Job) -> Job:
             """
             INSERT INTO jobs (id, source_id, status, current_stage, progress, error,
                               provider, settings_json, stage_timings_json, created_at,
-                              updated_at, started_at, finished_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                              updated_at, started_at, finished_at, campaign_json, warnings_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 job.id,
@@ -99,9 +99,35 @@ def create_job(job: Job) -> Job:
                 job.updated_at,
                 job.started_at,
                 job.finished_at,
+                json.dumps(job.campaign, ensure_ascii=False) if job.campaign else None,
+                json.dumps(job.warnings),
             ),
         )
     return job
+
+
+def list_campaigns() -> list[dict]:
+    with connection() as conn:
+        rows = conn.execute("SELECT id, profile_json FROM campaigns ORDER BY id").fetchall()
+    return [{"id": row["id"], **json.loads(row["profile_json"])} for row in rows]
+
+
+def get_campaign(campaign_id: str) -> dict | None:
+    with connection() as conn:
+        row = conn.execute(
+            "SELECT profile_json FROM campaigns WHERE id = ?", (campaign_id,)
+        ).fetchone()
+    return {"id": campaign_id, **json.loads(row["profile_json"])} if row else None
+
+
+def put_campaign(campaign_id: str, profile: dict) -> dict:
+    with connection() as conn:
+        conn.execute(
+            "INSERT INTO campaigns (id, profile_json) VALUES (?, ?) "
+            "ON CONFLICT(id) DO UPDATE SET profile_json = excluded.profile_json",
+            (campaign_id, json.dumps(profile, ensure_ascii=False)),
+        )
+    return {"id": campaign_id, **profile}
 
 
 def get_job(job_id: str) -> Job | None:
@@ -148,6 +174,7 @@ def update_job(
     started_at: str | None | _Unset = UNSET,
     finished_at: str | None | _Unset = UNSET,
     stage_timings: dict[str, float] | None = None,
+    warnings: list[str] | None = None,
 ) -> None:
     """Patch the supplied fields. Omitted fields are left untouched.
 
@@ -162,6 +189,7 @@ def update_job(
         ("current_stage", current_stage),
         ("progress", progress),
         ("stage_timings_json", json.dumps(stage_timings) if stage_timings is not None else None),
+        ("warnings_json", json.dumps(warnings) if warnings is not None else None),
     ):
         if value is not None:
             fields[name] = value
@@ -247,8 +275,9 @@ def replace_clips(job_id: str, clips: list[Clip]) -> list[Clip]:
         conn.executemany(
             """
             INSERT INTO clips (id, job_id, rank, start_s, end_s, start_word, end_word,
-                               title, hook, score, reason, status, user_trimmed, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                               title, hook, score, reason, status, user_trimmed, created_at,
+                               visual_review_required)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
                 (
@@ -266,6 +295,7 @@ def replace_clips(job_id: str, clips: list[Clip]) -> list[Clip]:
                     c.status,
                     int(c.user_trimmed),
                     c.created_at,
+                    int(c.visual_review_required),
                 )
                 for c in clips
             ],
@@ -298,6 +328,7 @@ def update_clip(
     status: ClipStatus | None = None,
     user_trimmed: bool | None = None,
     edited_words: list[dict] | None | _Unset = UNSET,
+    visual_review_status: str | None = None,
 ) -> None:
     fields: dict[str, Any] = {}
     for name, value in (
@@ -307,6 +338,7 @@ def update_clip(
         ("end_word", end_word),
         ("title", title),
         ("status", status),
+        ("visual_review_status", visual_review_status),
     ):
         if value is not None:
             fields[name] = value

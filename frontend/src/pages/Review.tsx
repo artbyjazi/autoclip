@@ -262,6 +262,14 @@ function JobReview({ jobId }: { jobId: string | undefined }) {
 
       <JobTimings job={job} />
 
+      {job.warnings?.map((warning, i) => <p key={i} className="mt-4 border-l-2 border-sodium-600 pl-4 text-sm text-ink-300">{warning}</p>)}
+
+      {job.campaign && <CampaignReview campaign={job.campaign} selected={selected} onReviewChange={async (status) => {
+        if (!selected || !requireSavedWords()) return
+        try { patchClip(await api.patchClip(selected.id, { visual_review_status: status })) }
+        catch (err) { setError(err as Error) }
+      }} />}
+
       {error && (
         <div className="mt-6 max-w-3xl">
           <ErrorNote error={error} onDismiss={() => setError(null)} />
@@ -441,6 +449,47 @@ function JobReview({ jobId }: { jobId: string | undefined }) {
   )
 }
 
+function CampaignReview({ campaign, selected, onReviewChange }: { campaign: NonNullable<Job['campaign']>; selected: Clip | null; onReviewChange: (status: Clip['visual_review_status']) => void }) {
+  const requirements = [...campaign.requirements, ...campaign.restrictions].filter(Boolean)
+  const checks = campaign.review_checks.filter(Boolean)
+  const unknowns = campaign.unconfirmed.filter(Boolean)
+  return (
+    <details className="mt-6 max-w-4xl border border-ink-800 p-4 text-sm text-ink-300" open>
+      <summary className="cursor-pointer font-medium text-ink-100">
+        Campaign review: {campaign.name}
+      </summary>
+      <p className="mt-3 text-ink-400">
+        {selected ? `Reviewing “${selected.title}”. ` : ''}
+        Requirements have not been automatically verified. Check the final edit before publishing.
+      </p>
+      {selected?.visual_review_required && <p className="mt-3 text-sodium-500">This candidate requires visual review. Transcript-only detection cannot verify gameplay, logos or framing.</p>}
+      {selected?.visual_review_required && <label className="mt-3 block">Manual visual review
+        <select className="field mt-1" value={selected.visual_review_status} onChange={(event) => onReviewChange(event.target.value as Clip['visual_review_status'])}>
+          <option value="pending">Requires review</option><option value="reviewed">Reviewed</option><option value="issue_found">Issue found</option>
+        </select>
+        <span className="mt-1 block text-xs text-ink-400">Your review note is not an automated compliance determination. Trimming or editing resets it.</span>
+      </label>}
+      {checks.length > 0 && <div className="mt-4">
+        <p className="eyebrow">Requires manual review</p>
+        <ul className="mt-2 list-disc space-y-1 pl-5">{checks.map((item, i) => <li key={i}>{item}</li>)}</ul>
+      </div>}
+      {requirements.length > 0 && <div className="mt-4">
+        <p className="eyebrow">Requirements and restrictions — not assessed</p>
+        <ul className="mt-2 list-disc space-y-1 pl-5">{requirements.map((item, i) => <li key={i}>{item}</li>)}</ul>
+      </div>}
+      {Object.keys(campaign.platform_tags).length > 0 && <div className="mt-4">
+        <p className="eyebrow">Platform tags — check before publishing</p>
+        {Object.entries(campaign.platform_tags).filter(([, tag]) => tag).map(([platform, tag]) => <p key={platform}>{platform}: {tag}</p>)}
+      </div>}
+      {unknowns.length > 0 && <div className="mt-4">
+        <p className="eyebrow">Unconfirmed definitions</p>
+        <ul className="mt-2 list-disc space-y-1 pl-5">{unknowns.map((item, i) => <li key={i}>{item}</li>)}</ul>
+      </div>}
+      <p className="mt-4 text-ink-400">Post-publication engagement, audience and approval cannot be verified here.</p>
+    </details>
+  )
+}
+
 function ClipRow({
   clip,
   index,
@@ -530,8 +579,8 @@ function EmptyState() {
     <div className="max-w-xl pt-20">
       <h2 className="font-display text-3xl text-ink-200">No clips came back.</h2>
       <p className="mt-4 text-sm leading-relaxed text-ink-400">
-        The model found nothing self-contained enough to stand alone — which is a real
-        answer for some source material, not necessarily a failure.
+        No proposals passed the selection checks. The model may have found no candidates,
+        or its proposals may have failed validation.
       </p>
       <p className="mt-3 text-sm leading-relaxed text-ink-400">
         If you expected clips, try a larger provider model, or widen the length range so

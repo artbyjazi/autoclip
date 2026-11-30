@@ -105,14 +105,38 @@ def _migration_v1(conn: sqlite3.Connection) -> None:
 
 
 def _migration_v2(conn: sqlite3.Connection) -> None:
+    conn.execute("ALTER TABLE jobs ADD COLUMN stage_timings_json TEXT NOT NULL DEFAULT '{}'")
+
+
+def _migration_v3(conn: sqlite3.Connection) -> None:
+    import json
+
+    from ..campaigns import FOLTYN
+
+    conn.execute("CREATE TABLE campaigns (id TEXT PRIMARY KEY, profile_json TEXT NOT NULL)")
+    conn.execute("ALTER TABLE jobs ADD COLUMN campaign_json TEXT")
     conn.execute(
-        "ALTER TABLE jobs ADD COLUMN stage_timings_json TEXT NOT NULL DEFAULT '{}'"
+        "INSERT INTO campaigns (id, profile_json) VALUES (?, ?)",
+        ("foltyn-gta6", json.dumps(FOLTYN.model_dump(), ensure_ascii=False)),
+    )
+
+
+def _migration_v4(conn: sqlite3.Connection) -> None:
+    conn.execute("ALTER TABLE jobs ADD COLUMN warnings_json TEXT NOT NULL DEFAULT '[]'")
+    conn.execute("ALTER TABLE clips ADD COLUMN visual_review_required INTEGER NOT NULL DEFAULT 0")
+    conn.execute(
+        "ALTER TABLE clips ADD COLUMN visual_review_status TEXT NOT NULL DEFAULT 'pending'"
     )
 
 
 #: Ordered migrations. Index + 1 is the resulting ``user_version``.
 #: Append only — never edit a migration that has shipped.
-MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [_migration_v1, _migration_v2]
+MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [
+    _migration_v1,
+    _migration_v2,
+    _migration_v3,
+    _migration_v4,
+]
 
 SCHEMA_VERSION = len(MIGRATIONS)
 

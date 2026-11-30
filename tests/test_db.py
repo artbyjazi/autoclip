@@ -39,6 +39,34 @@ def test_v1_database_is_upgraded_with_stage_timings(tmp_path) -> None:
         conn.close()
 
 
+def test_campaign_database_upgrade_preserves_existing_clips(tmp_path) -> None:
+    conn = db.connect(tmp_path / "v3.db")
+    try:
+        for migration in db_schema.MIGRATIONS[:3]:
+            migration(conn)
+        conn.execute("PRAGMA user_version = 3")
+        conn.execute(
+            "INSERT INTO sources (id, type, path, created_at) VALUES ('s', 'upload', 'x', 'now')"
+        )
+        conn.execute(
+            "INSERT INTO jobs (id, source_id, status, created_at, updated_at) "
+            "VALUES ('j', 's', 'done', 'now', 'now')"
+        )
+        conn.execute(
+            "INSERT INTO clips (id, job_id, start_s, end_s, title, created_at) "
+            "VALUES ('c', 'j', 0, 10, 'kept', 'now')"
+        )
+        conn.commit()
+        db_schema.migrate(conn)
+        row = conn.execute("SELECT * FROM clips WHERE id = 'c'").fetchone()
+        assert row["title"] == "kept"
+        assert row["visual_review_required"] == 0
+        assert row["visual_review_status"] == "pending"
+        assert conn.execute("SELECT warnings_json FROM jobs WHERE id = 'j'").fetchone()[0] == "[]"
+    finally:
+        conn.close()
+
+
 def test_all_six_tables_exist(initialised_db: int) -> None:
     with db.connection() as conn:
         rows = conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()

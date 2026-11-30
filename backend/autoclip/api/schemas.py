@@ -73,6 +73,7 @@ class JobSettingsIn(BaseModel):
 
 class JobCreateIn(BaseModel):
     source_id: str
+    campaign_id: str | None = None
     settings: JobSettingsIn = Field(default_factory=JobSettingsIn)
 
 
@@ -84,6 +85,8 @@ class JobOut(BaseModel):
     progress: float
     error: str | None = None
     provider: str
+    campaign: dict[str, Any] | None = None
+    warnings: list[str] = Field(default_factory=list)
     created_at: str
     updated_at: str
     started_at: str | None = None
@@ -102,6 +105,8 @@ class JobOut(BaseModel):
             progress=job.progress,
             error=job.error,
             provider=job.provider,
+            campaign=job.campaign,
+            warnings=job.warnings,
             created_at=job.created_at,
             updated_at=job.updated_at,
             started_at=job.started_at,
@@ -164,6 +169,8 @@ class ClipOut(BaseModel):
     reason: str
     status: str
     user_trimmed: bool
+    visual_review_required: bool = False
+    visual_review_status: Literal["pending", "reviewed", "issue_found"] = "pending"
     caption_style: str = "bold_pop"
     ratio: str = "9:16"
     exports: list[ExportOut] = Field(default_factory=list)
@@ -191,6 +198,8 @@ class ClipOut(BaseModel):
             reason=clip.reason,
             status=clip.status,
             user_trimmed=clip.user_trimmed,
+            visual_review_required=clip.visual_review_required,
+            visual_review_status=clip.visual_review_status,
             caption_style=edit.caption_style if edit else "bold_pop",
             ratio=edit.ratio if edit else "9:16",
             exports=[ExportOut.of(e) for e in (exports or [])],
@@ -202,6 +211,7 @@ class ClipPatchIn(BaseModel):
     end_s: float | None = Field(default=None, gt=0)
     title: str | None = None
     status: Literal["candidate", "kept", "discarded", "exported"] | None = None
+    visual_review_status: Literal["pending", "reviewed", "issue_found"] | None = None
 
 
 class CaptionPatchIn(BaseModel):

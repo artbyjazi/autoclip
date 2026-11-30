@@ -8,6 +8,7 @@ import logging
 from fastapi import APIRouter, HTTPException, Request
 from sse_starlette.sse import EventSourceResponse
 
+from ..campaigns import Campaign, selection_guidance
 from ..config import load as load_settings
 from ..db import store
 from ..db.models import Job, new_id
@@ -54,7 +55,27 @@ async def create_job(payload: JobCreateIn) -> JobOut:
     if source is None:
         raise HTTPException(status_code=404, detail="Source not found.")
 
-    settings = _apply_overrides(load_settings(), payload.settings)
+    settings = load_settings()
+    campaign = None
+    if payload.campaign_id:
+        campaign = await asyncio.to_thread(store.get_campaign, payload.campaign_id)
+        if campaign is None:
+            raise HTTPException(status_code=404, detail="Campaign not found.")
+        profile = Campaign.model_validate(campaign)
+        if profile.status != "active":
+            raise HTTPException(status_code=400, detail="Campaign is archived.")
+        campaign = {
+            **campaign,
+            "ranking_version": 3,
+            "selection_guidance_snapshot": selection_guidance(profile),
+        }
+        for field in ("min_duration_s", "max_duration_s", "max_clips"):
+            value = getattr(profile, field)
+            if value is None and field in ("min_duration_s", "max_duration_s"):
+                value = getattr(profile, f"preferred_{field}")
+            if value is not None:
+                setattr(settings.clips, field, value)
+    settings = _apply_overrides(settings, payload.settings)
     if settings.active_provider not in PROVIDERS:
         raise HTTPException(status_code=400, detail="Unknown AI provider.")
     try:
@@ -71,6 +92,7 @@ async def create_job(payload: JobCreateIn) -> JobOut:
         source_id=source.id,
         provider=settings.active_provider,
         settings=settings.model_dump(mode="json"),
+        campaign=campaign,
     )
     await asyncio.to_thread(store.create_job, job)
     queue.notify()

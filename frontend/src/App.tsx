@@ -31,6 +31,7 @@ export function App() {
               New
             </TopLink>
             <TopLink to="/settings">Settings</TopLink>
+            <TopLink to="/campaigns">Campaigns</TopLink>
           </nav>
 
           <div className="ml-auto flex items-baseline gap-5">

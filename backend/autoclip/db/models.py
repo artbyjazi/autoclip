@@ -76,6 +76,8 @@ class Job:
     error: str | None = None
     provider: str = ""
     settings: dict[str, Any] = field(default_factory=dict)
+    campaign: dict[str, Any] | None = None
+    warnings: list[str] = field(default_factory=list)
     stage_timings: dict[str, float] = field(default_factory=dict)
     created_at: str = field(default_factory=utcnow)
     updated_at: str = field(default_factory=utcnow)
@@ -93,6 +95,8 @@ class Job:
             error=row["error"],
             provider=row["provider"],
             settings=json.loads(row["settings_json"] or "{}"),
+            campaign=json.loads(row["campaign_json"]) if row["campaign_json"] else None,
+            warnings=json.loads(row["warnings_json"] or "[]"),
             stage_timings=json.loads(row["stage_timings_json"] or "{}"),
             created_at=row["created_at"],
             updated_at=row["updated_at"],
@@ -142,6 +146,8 @@ class Clip:
     reason: str = ""
     status: ClipStatus = "candidate"
     user_trimmed: bool = False
+    visual_review_required: bool = False
+    visual_review_status: str = "pending"
     created_at: str = field(default_factory=utcnow)
 
     @property
@@ -164,6 +170,8 @@ class Clip:
             reason=row["reason"],
             status=row["status"],
             user_trimmed=bool(row["user_trimmed"]),
+            visual_review_required=bool(row["visual_review_required"]),
+            visual_review_status=row["visual_review_status"],
             created_at=row["created_at"],
         )
 
