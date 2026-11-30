@@ -1,224 +1,200 @@
-# AutoClip
+﻿# AutoClip
 
-**Open-source, local-first AI video clipper.** Long video in → ranked, caption-burned, speaker-tracked 9:16 clips out.
+Turn a long video into shorter, captioned clips for platforms such as YouTube Shorts, Reels, and TikTok. AutoClip runs on your computer and opens in your web browser. It can transcribe a video, suggest highlights, reframe them, add captions, and export MP4 files.
 
-[![CI](https://github.com/artbyjazi/autoclip/actions/workflows/ci.yml/badge.svg)](https://github.com/artbyjazi/autoclip/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Python 3.11 | 3.12](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue.svg)](https://www.python.org/)
+This repository is [im-Aasif/autoclip](https://github.com/im-Aasif/autoclip), based on the [original AutoClip project by Jad Ghazi](https://github.com/artbyjazi/autoclip). It also includes campaign-aware highlight selection and a manual facecam + gameplay layout. AutoClip is pre-release software, so check the results before publishing.
 
-Paste a YouTube link or drop a file. AutoClip transcribes it, uses an LLM to find the moments worth clipping, reframes them to vertical while tracking whoever is speaking, burns in animated captions, and exports platform-ready MP4s.
+## Before you start
 
-No accounts. No uploads to anyone's servers. No watermarks. No subscription.
+You need a Windows, macOS, or Linux computer, an internet connection for installation and model downloads, and enough free storage for the software, AI models, source videos, and exported clips. Processing can take a while, especially without a dedicated graphics card. The first run may download additional models.
 
----
+**Privacy and cost:** Video processing happens on your computer. If you choose a cloud AI provider, transcript text is sent to that provider and its charges and privacy policy apply; video and audio are not sent to that provider for highlight selection. Ollama can run the selection model locally without an API key, but it requires a model download and suitable hardware. YouTube downloads and initial model downloads require internet access.
 
-## Why this exists
+The guide below starts with Windows, then gives equivalent macOS and Ubuntu instructions. Commands are the lines inside the boxes: copy one line at a time, paste it into the terminal, press **Enter**, and wait until it finishes. Do not copy the ``` marks. If a command reports an error, resolve it before moving on.
 
-Existing open-source clippers stop at "works on my machine" — no UI, janky reframing, ugly captions. AutoClip ships the whole loop: ingest → clips → review → export.
+## Installation: Windows
 
-Two ways to run it:
+These instructions use Windows PowerShell. Open it by pressing the **Windows key**, typing **PowerShell**, and selecting **Windows PowerShell** or **Terminal**. You do not need to be a programmer to use it.
 
-- **Fully local** — Whisper + Ollama. Nothing leaves your machine, no API costs.
-- **Bring your own key** — Anthropic, OpenAI, Gemini, or any OpenAI-compatible endpoint (OpenRouter, Groq, DeepSeek, LM Studio) for better clip selection.
+### 1. Install the required tools
 
-Only transcript *text* is ever sent to a provider — never video or audio. With Ollama, nothing is sent at all.
+Install each item below. Accept the installers' prompts and license terms. If `winget` is not recognized, update or install [App Installer](https://apps.microsoft.com/detail/9nblggh4nns1) from Microsoft Store, or use the linked websites.
 
-## Status
+1. Install [Git](https://git-scm.com/downloads), which downloads the project:
 
-Working end to end: ingest, transcription, highlight detection across four providers, speaker-tracked reframing, four caption styles, export at three aspect ratios, and the full review UI. Verified on real footage — see [what "verified" means](#what-has-and-hasnt-been-verified).
+   ```powershell
+   winget install --id Git.Git -e
+   ```
 
-Pre-1.0. The reframe quality bar hasn't been validated against a fixed golden set yet, which is the gate for tagging v0.1.0.
+2. Install [Python 3.11](https://www.python.org/downloads/). AutoClip supports Python 3.11 and 3.12; Python 3.13 or newer is not supported by this project:
 
-## Requirements
+   ```powershell
+   winget install --id Python.Python.3.11 -e
+   ```
 
-| | |
-|---|---|
-| **Python** | 3.11 or 3.12 — **not 3.13.** MediaPipe publishes no 3.13 wheels and the reframe stage needs it. |
-| **ffmpeg** | A *full* build with `libass` and `libx264`. Both `ffmpeg` and `ffprobe` on PATH. See below — the default package is the wrong one on macOS and Windows. |
-| **Node** | 20+, to build the UI. Not needed at runtime. |
-| **GPU** | Optional. NVIDIA or Apple Silicon speeds up transcription several-fold; CPU works, just slower. |
+3. Install [Node.js](https://nodejs.org/) (version 20 or newer), which builds the web interface:
 
-`autoclip doctor` checks all of this and tells you exactly what to fix. Run it before anything else.
+   ```powershell
+   winget install --id OpenJS.NodeJS.LTS -e
+   ```
 
-### Installing ffmpeg correctly
+4. Install the full [FFmpeg](https://ffmpeg.org/) build, which processes video and captions:
 
-Captions are burned in with **libass**, and on two platforms the obvious package doesn't include it. It installs cleanly, then fails to burn a single caption.
+   ```powershell
+   winget install --id Gyan.FFmpeg -e
+   ```
 
-**macOS** — Homebrew split the formula; the plain one is a reduced build:
+Close PowerShell and open it again so it can find the newly installed tools. Check them:
 
-```bash
-brew install ffmpeg-full
+```powershell
+git --version
+py -3.11 --version
+node --version
+npm --version
+ffmpeg -version
+ffprobe -version
 ```
 
-If you already installed the plain one: `brew unlink ffmpeg && brew link --force --overwrite ffmpeg-full`.
+Each command should show a version. If one is not recognized, restart your computer and try again. If it still fails, reinstall that tool using its website and enable any option to add it to **PATH**. PATH is the list of locations Windows searches for commands. On Windows, use the full Gyan FFmpeg package, not the Essentials package: captions need its `libass` support.
 
-**Windows** — install the *full* build, not `Gyan.FFmpeg.Essentials`:
+### 2. Download this repository
 
-```bash
-winget install Gyan.FFmpeg
+In PowerShell, go to the place where you want the project folder. This example uses Documents:
+
+```powershell
+cd $HOME\Documents
+git clone https://github.com/im-Aasif/autoclip.git
+cd autoclip
 ```
 
-**Linux** — the distro package is fine:
+The last command enters the new `autoclip` folder. Keep this folder: you will return to it whenever you start the app. If you downloaded the repository as a ZIP from GitHub instead, extract it first, open PowerShell in the extracted folder, and continue below.
 
-```bash
-sudo apt install ffmpeg
+### 3. Install AutoClip
+
+Create a **virtual environment** (a private folder for this project's Python packages), then install the app:
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -e .
 ```
 
-## Quickstart
+The last step can take several minutes and downloads large packages. Leave the window open until the prompt returns. The commands in this guide use the environment's executable directly, so you do not need to activate it or change PowerShell's execution policy.
 
-```bash
-git clone https://github.com/artbyjazi/autoclip.git
+### 4. Build the web interface
+
+From the `autoclip` folder, run:
+
+```powershell
+cd frontend
+npm ci
+npm run build
+cd ..
 ```
 
-```bash
-cd autoclip && uv venv --python 3.11 && uv pip install -e ".[dev]"
+Wait for each command to finish. `cd ..` takes you back to the main project folder; the following commands must be run there.
+
+### 5. Check the installation and start the app
+
+```powershell
+.\.venv\Scripts\autoclip.exe doctor
+.\.venv\Scripts\autoclip.exe serve
 ```
 
-```bash
-cd frontend && npm install && npm run build && cd ..
-```
+`doctor` reports missing requirements and suggests fixes. A warning about an optional GPU or a provider you have not configured does not necessarily mean installation failed. Fix missing FFmpeg or Python requirements before processing a video.
+
+The app should open in your browser. If it does not, visit **http://localhost:8000** on the same computer. Leave PowerShell open while using AutoClip; closing it stops the app. To stop it normally, return to PowerShell and press **Ctrl+C**.
+
+## Installation: macOS or Ubuntu
+
+Open **Terminal** on macOS, or a terminal on Ubuntu. You need Git, Python **3.11 or 3.12**, Node.js **20 or newer** with npm, and FFmpeg with `libass` and `libx264`. Install Python and Node from their official websites if needed. On macOS, you can install Git and the full FFmpeg build with [Homebrew](https://brew.sh/):
 
 ```bash
-autoclip doctor
+brew install git ffmpeg-full
 ```
+
+If another FFmpeg installation takes precedence, follow the linking instructions printed by Homebrew. On Ubuntu:
 
 ```bash
-autoclip serve
+sudo apt update
+sudo apt install git ffmpeg python3.11 python3.11-venv
 ```
 
-That opens `http://localhost:8000`. If you don't use [uv](https://docs.astral.sh/uv/), a plain `python -m venv .venv` and `pip install -e ".[dev]"` works the same way.
-
-### Add a provider
-
-Clip selection needs a language model. Either paste a key in **Settings → Keys**, or:
+Package availability depends on your Ubuntu release; if Python 3.11 is unavailable, install a supported Python version and its venv support using your distribution's instructions. Check `git --version`, `python3.11 --version`, `node --version`, `npm --version`, `ffmpeg -version`, and `ffprobe -version` before continuing.
 
 ```bash
-autoclip config set-secret anthropic
+cd ~/Documents
+git clone https://github.com/im-Aasif/autoclip.git
+cd autoclip
+python3.11 -m venv .venv
+.venv/bin/python -m pip install --upgrade pip
+.venv/bin/python -m pip install -e .
+cd frontend
+npm ci
+npm run build
+cd ..
+.venv/bin/autoclip doctor
+.venv/bin/autoclip serve
 ```
 
-Keys go into your OS keyring — Credential Manager, Keychain, or Secret Service — never into a config file. If no keyring backend exists, AutoClip falls back to a file **and says so**, in the UI and in `doctor`.
+If using Python 3.12, replace `python3.11` with `python3.12`. Open http://localhost:8000 if your browser does not open automatically. Keep the terminal open; press **Ctrl+C** to stop the app.
 
-For a fully local setup, install [Ollama](https://ollama.com) and pull a model instead:
+## Choose an AI provider
+
+AutoClip needs a language model to select highlights. In the app, open **Settings** and choose one of these options:
+
+- **Ollama (local):** Install [Ollama](https://ollama.com/download), start it, and run `ollama pull qwen3:4b-instruct` in a terminal. In AutoClip Settings, select Ollama as the active provider and set the model to `qwen3:4b-instruct`. Settings save automatically. Keep Ollama running. The model download is several gigabytes and local inference can be slow; smaller models may choose weaker highlights.
+
+- **Cloud provider:** Choose Anthropic, OpenAI, Gemini, or an OpenAI-compatible endpoint in Settings. Add your provider's API key under **Keys**, select the provider, and enter a model name available to your account. Settings save automatically. You must obtain a key from the provider, and usage may cost money. A provider's default model name may need changing if your account cannot access it.
+
+Keys are stored in the operating system's keyring when available. If a keyring is unavailable, AutoClip falls back to a local file and reports that in the app and `doctor`. Never share your API key. The Whisper transcription model is separate from the highlight-selection model.
+
+## Make your first clip
+
+1. Start AutoClip and configure an AI provider as described above.
+2. Open **New** in the app. Upload a video file, or paste a YouTube URL for a video you have permission to use.
+3. Optionally select a campaign profile. A campaign guides the type and length of highlights; use generic highlights if you do not need one. Manage profiles under **Campaigns**. The included Foltyn example can be edited or archived.
+4. Start the job and wait while AutoClip downloads or prepares the source, transcribes it, and finds clips. The first job can take longer while models are downloaded.
+5. Open a suggested clip to review it. Adjust the trim, captions, style, or aspect ratio as needed. For gameplay with a facecam, **Facecam + gameplay** lets you draw the two regions and save a split layout for the clip.
+6. Export and download the MP4 from the review screen. Watch the exported file before posting: AI picks, captions, framing, and campaign requirements need human review.
+
+Campaign selection uses transcript text; it cannot confirm visual details or automatically verify publishing requirements. See [campaign documentation](docs/CAMPAIGNS.md) for details.
+
+## Starting it again later
+
+You do not need to reinstall everything. Open a terminal, enter the folder where you cloned the repository, and start the server. For the Documents example on Windows:
+
+```powershell
+cd $HOME\Documents\autoclip
+.\.venv\Scripts\autoclip.exe serve
+```
+
+On macOS or Linux:
 
 ```bash
-ollama pull llama3.1:8b
+cd ~/Documents/autoclip
+.venv/bin/autoclip serve
 ```
 
-Clip quality tracks model quality closely. A 7B model returns valid JSON full of mediocre picks; a frontier model is noticeably better at spotting a real hook. That's the honest trade for running offline.
-
-### Optional extras
-
-```bash
-uv pip install -e ".[gpu]"
-```
-
-CUDA runtime libraries for NVIDIA GPUs. Install these if `doctor` reports that CTranslate2 can't see your GPU — pip puts them somewhere the OS loader doesn't search, and AutoClip registers the location itself. On macOS this deliberately installs nothing: there's no CUDA there, and Apple Silicon takes the CPU path.
-
-```bash
-uv pip install -e ".[diarization]"
-```
-
-Speaker diarization via WhisperX — what lets the reframe stage cut to whoever is talking in a multi-person video. Pulls PyTorch (large), and needs a HuggingFace token plus acceptance of the gated pyannote model licences.
-
-### Docker
-
-The guaranteed path — ffmpeg, Python version, and fonts all pinned:
-
-```bash
-docker compose -f docker/compose.yaml up --build
-```
-
-```bash
-docker compose -f docker/compose.yaml --profile gpu up --build
-```
-
-## Using it
-
-Everything the UI does is also on the CLI:
-
-| command | does |
-|---|---|
-| `autoclip doctor` | check this machine and explain what's missing |
-| `autoclip serve` | start the web app |
-| `autoclip clip <url\|file>` | run the whole pipeline and export |
-| `autoclip jobs` | list recent jobs |
-| `autoclip providers` | check which providers are reachable |
-| `autoclip styles` | list caption presets |
-| `autoclip config show` | print settings |
-| `autoclip update-ytdlp` | update yt-dlp after a YouTube change |
-
-### Caption styles
-
-| style | look |
-|---|---|
-| `bold_pop` | chunky white, heavy outline, spoken word grows and turns yellow |
-| `karaoke_fill` | words fill with colour exactly as they're spoken |
-| `clean_lower` | minimal lower third, no animation |
-| `boxed` | high-contrast text on a solid block |
-
-Fonts are bundled under the SIL Open Font License, so nothing is fetched at runtime.
+Open http://localhost:8000 and leave the terminal running. If you used Ollama, start it too. AutoClip has no login; the default server is intended for use on your own computer.
 
 ## Troubleshooting
 
-Everything here is a real failure hit during development, not hypothetical.
+- **A command is not recognized:** Make sure the tool was installed, close and reopen the terminal, and check its version as shown above. Make sure you are in the `autoclip` folder when running its commands.
+- **Python version or installation errors:** Use Python 3.11 or 3.12, then recreate the virtual environment with that version. Do not use Python 3.13 or newer for this project.
+- **The page does not open:** Confirm `serve` is still running and visit http://localhost:8000 manually. If port 8000 is already in use, stop the other program using it or see `.venv\Scripts\autoclip.exe serve --help` on Windows (`.venv/bin/autoclip serve --help` on macOS/Linux) for port options.
+- **No usable provider or model:** Check the selected provider, model name, and API key in Settings. For Ollama, check that it is running and that `ollama list` includes the model. For a cloud provider, check account access and billing.
+- **YouTube download fails:** YouTube may require signed-in browser cookies. In **Settings â†’ Ingest**, choose the browser you are signed into and close that browser before retrying, because its cookie database may be locked. Alternatively, upload a local file you have permission to use.
+- **Captions are missing or FFmpeg reports `No such filter: ass`:** Run `doctor` and install a full FFmpeg build with libass, then reopen the terminal.
+- **GPU transcription reports missing CUDA libraries:** From the project folder on Windows, run `.\.venv\Scripts\python.exe -m pip install -e ".[gpu]"`, then run `doctor` again. On Linux use `.venv/bin/python -m pip install -e '.[gpu]'`. CPU processing is available but slower.
+- **Review playback has no sound:** Use **Test audio** under the player and check your browser and computer volume.
 
-**`autoclip doctor` says Python is wrong.** You're on 3.13. MediaPipe has no wheels for it. `uv venv --python 3.11`.
+When asking for help, include the error and the output of `doctor`, but remove any private paths or other information you do not want to share. Do not share API keys.
 
-**Transcription fails with "Library cublas64_12.dll is not found".** The CUDA runtime libraries aren't installed. `uv pip install -e ".[gpu]"`. AutoClip registers their location itself — pip installs them somewhere the OS loader doesn't search, which is why the error is so unhelpful.
+## More information
 
-**"Requested int8_float16 compute type, but the target device does not support..."** Clear `whisper.compute_type` in `~/.autoclip/config.json` and let AutoClip choose. It queries the backend for what's actually supported rather than guessing from your GPU model.
+AutoClip supports four caption styles and multiple export aspect ratios. Optional speaker diarization requires the `[diarization]` extra, a Hugging Face token, and acceptance of the relevant pyannote model licenses. NVIDIA CUDA libraries are available through the `[gpu]` extra. See [architecture](docs/ARCHITECTURE.md), [campaigns](docs/CAMPAIGNS.md), and [contributing](docs/CONTRIBUTING.md) for technical details.
 
-**Captions don't appear in exports, or ffmpeg says "No such filter: ass".** Your ffmpeg has no libass. `doctor` reports this and prints the right command for your platform. On macOS that means `brew install ffmpeg-full`, not `brew install ffmpeg`; on Windows the full Gyan build, not "essentials".
+The pipeline has been exercised on real footage, but reframing quality has not been validated against a fixed golden set and highlight quality depends on the source and model. AutoClip exports files; it does not post them to social platforms. Only process material you own or have permission to use.
 
-**YouTube downloads fail with a bot check.** As of 2026, YouTube blocks most anonymous downloads and proof-of-origin tokens no longer clear it. Set **Settings → Ingest → cookies from browser** to a browser you're signed into, and **close that browser** first — it locks its cookie database while running. Uploading a file always works and needs none of this.
-
-**Exports are slower than expected.** Check `doctor` for GPU encoding. A build can list `h264_nvenc` and still be unusable if your driver is older than the NVENC API it was compiled against; AutoClip probes this and falls back to CPU encoding, which is identical quality and just slower.
-
-**No sound in the review player.** Click **Test audio** under the player. It measures the actual signal leaving the video element and tells you whether the problem is in AutoClip or between your browser and your speakers.
-
-## How it works
-
-```
-ingest → prepare → transcribe → highlights → reframe → captions → export
-```
-
-Each stage writes artifacts to `~/.autoclip/work/{job_id}/`, so a retry resumes at the stage that failed rather than starting over. Two decisions carry most of the design:
-
-**Highlight detection returns word indices, not timestamps.** Models are unreliable at arithmetic and completely reliable at copying a number they can see. Timing is looked up from measured word timings afterwards.
-
-**Crop paths never interpolate across a cut.** Shots are detected first and framed independently. Panning through an edit is the most obvious sign of an auto-reframed video.
-
-[ARCHITECTURE.md](docs/ARCHITECTURE.md) covers the rest, including why several odd-looking choices exist.
-
-## What has and hasn't been verified
-
-**Has been:** the full pipeline on real talking-head footage, asserted end to end — 1080×1920 h264/yuv420p output, AAC at −14 LUFS, crop segments tiling each clip without gaps, captions burned in, framing correctly following a cut to a second speaker. Run it yourself:
-
-```bash
-AUTOCLIP_E2E_MEDIA=/path/to/clip.mp4 pytest -m e2e
-```
-
-**Hasn't been:** the §6.4 reframe acceptance bar — no visible jitter, no cut-off faces, speaker on screen ≥95% of speaking time — against a fixed three-video golden set. The mechanics have unit coverage, but "looks right on footage I picked" isn't the bar. This is the gate for v0.1.0.
-
-Also unverified: whether the clip *picks* are good. That's a judgement call about your material and your model, and no test settles it.
-
-## Non-goals
-
-Deliberate, not oversights:
-
-- **No direct posting** to TikTok/Instagram/YouTube. Their APIs are approval-gated; AutoClip exports files.
-- **No cloud version, no accounts, no telemetry.**
-- **No timeline editor** beyond trim handles and caption edits.
-- **No DRM circumvention**, ever.
-
-## Contributing
-
-Prompts and caption styles are the highest-leverage places to start, and neither needs deep knowledge of the codebase — `backend/autoclip/prompts/highlight_v1.txt` is plain text and affects output quality more than most code changes. See [CONTRIBUTING.md](docs/CONTRIBUTING.md).
-
-## Legal
-
-AutoClip bundles [yt-dlp](https://github.com/yt-dlp/yt-dlp). **Only download content you own or have the rights to process.** AutoClip contains no workarounds for DRM or paywalled content and never will.
-
-## License
-
-MIT — see [LICENSE](LICENSE). Bundled fonts (Anton, Inter) are under the SIL Open Font License.
+Licensed under the [MIT License](LICENSE). Bundled fonts have their own SIL Open Font License.
