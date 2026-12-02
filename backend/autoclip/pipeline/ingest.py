@@ -16,6 +16,7 @@ import re
 import shutil
 from collections.abc import Callable
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 from .. import paths
 from ..config import IngestSettings
@@ -54,13 +55,37 @@ class IngestError(RuntimeError):
 
 
 def is_youtube_url(url: str) -> bool:
-    from urllib.parse import urlparse
-
     try:
         host = (urlparse(url).hostname or "").lower()
     except ValueError:
         return False
     return host in _YOUTUBE_HOSTS
+
+
+def youtube_video_id(url: str) -> str | None:
+    """Identify a single video from a supported YouTube URL for source reuse."""
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return None
+    host = parsed.netloc.lower()
+    if parsed.scheme not in {"http", "https"} or host not in _YOUTUBE_HOSTS:
+        return None
+    query = parse_qs(parsed.query, keep_blank_values=True)
+    # Playlist links can produce different media than the individual video.
+    if "list" in query:
+        return None
+
+    if host == "youtu.be":
+        video_id = parsed.path.removeprefix("/").removesuffix("/")
+    elif parsed.path == "/watch":
+        ids = query.get("v", [])
+        video_id = ids[0] if len(ids) == 1 else ""
+    else:
+        parts = parsed.path.removeprefix("/").removesuffix("/").split("/")
+        video_id = parts[1] if len(parts) == 2 and parts[0] in {"shorts", "live", "embed"} else ""
+
+    return video_id if re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id) else None
 
 
 def slugify(text: str, *, max_length: int = 60) -> str:

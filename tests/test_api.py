@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Iterator
+from dataclasses import replace
+from pathlib import Path
 
 import pytest
 from autoclip import app as app_module
@@ -15,6 +17,7 @@ from autoclip import config
 from autoclip.app import create_app
 from autoclip.db import store
 from autoclip.db.models import Clip, Job, Source, new_id
+from autoclip.pipeline import ingest
 from fastapi.testclient import TestClient
 
 
@@ -170,6 +173,70 @@ class TestSources:
         response = client.post("/api/sources/youtube", json={"url": "https://vimeo.com/12345"})
 
         assert response.status_code == 400
+
+    @pytest.mark.parametrize("video_path", ["watch?t=9&v=aBcD1234_-X", "shorts/aBcD1234_-X"])
+    def test_youtube_reuses_existing_file(
+        self,
+        client: TestClient,
+        source: Source,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        video_path: str,
+    ) -> None:
+        media = tmp_path / "source.mp4"
+        media.touch()
+        saved = store.create_source(
+            replace(
+                source,
+                id=new_id(),
+                type="youtube",
+                url="https://youtu.be/aBcD1234_-X",
+                path=str(media),
+            )
+        )
+
+        def unexpected_download(*args):
+            pytest.fail("A saved source must be reused")
+
+        monkeypatch.setattr(ingest, "ingest_youtube", unexpected_download)
+        response = client.post(
+            "/api/sources/youtube", json={"url": "https://www.youtube.com/" + video_path}
+        )
+        assert response.status_code == 201
+        assert response.json()["id"] == saved.id
+        assert len(store.list_youtube_sources()) == 1
+
+    @pytest.mark.parametrize(
+        "case", ["missing", "different_video", "playlist_url", "playlist_source"]
+    )
+    def test_youtube_downloads_if_no_matching_file(
+        self,
+        client: TestClient,
+        source: Source,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        case: str,
+    ) -> None:
+        url = "https://www.youtube.com/watch?v=aBcD1234_-X"
+        saved_url = url
+        media = tmp_path / "old.mp4"
+        if case != "missing":
+            media.touch()
+        if case == "different_video":
+            saved_url = "https://youtu.be/aBcD1234_-Y"
+        elif case == "playlist_url":
+            url += "&list=PLexample"
+        elif case == "playlist_source":
+            saved_url += "&list=PLexample"
+        stale = store.create_source(
+            replace(source, id=new_id(), type="youtube", url=saved_url, path=str(media))
+        )
+        fresh = replace(stale, id=new_id(), url=url, path=str(tmp_path / "source.mp4"))
+        monkeypatch.setattr(ingest, "ingest_youtube", lambda *_: fresh)
+
+        response = client.post("/api/sources/youtube", json={"url": url})
+        assert response.status_code == 201
+        assert response.json()["id"] == fresh.id
 
     def test_unsupported_upload_type_is_rejected(self, client: TestClient) -> None:
         response = client.post(
