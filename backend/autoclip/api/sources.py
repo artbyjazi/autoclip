@@ -12,6 +12,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 
 from ..config import load as load_settings
 from ..db import store
+from ..db.models import Source
 from ..pipeline import ingest
 from .schemas import SourceOut, YouTubeIngestIn
 
@@ -22,6 +23,20 @@ router = APIRouter(prefix="/api/sources", tags=["sources"])
 #: Uploads stream to disk in chunks rather than being buffered whole — source
 #: videos routinely exceed available RAM.
 UPLOAD_CHUNK = 4 * 1024 * 1024
+
+
+def _cached_youtube_source(url: str) -> Source | None:
+    video_id = ingest.youtube_video_id(url)
+    if video_id is None:
+        return None
+    for source in store.list_youtube_sources():
+        if (
+            source.url
+            and ingest.youtube_video_id(source.url) == video_id
+            and Path(source.path).is_file()
+        ):
+            return source
+    return None
 
 
 @router.get("", response_model=list[SourceOut])
@@ -40,9 +55,13 @@ async def get_source(source_id: str) -> SourceOut:
 
 @router.post("/youtube", response_model=SourceOut, status_code=201)
 async def ingest_youtube(payload: YouTubeIngestIn) -> SourceOut:
-    """Download a YouTube video and register it as a source."""
+    """Return saved YouTube media or download and register a new source."""
     if not ingest.is_youtube_url(payload.url):
         raise HTTPException(status_code=400, detail="That is not a YouTube URL.")
+
+    cached = await asyncio.to_thread(_cached_youtube_source, payload.url)
+    if cached is not None:
+        return SourceOut.of(cached)
 
     settings = load_settings().ingest
     if payload.cookies_from_browser is not None:

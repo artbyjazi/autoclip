@@ -71,6 +71,15 @@ def list_sources(limit: int = 50) -> list[Source]:
     return [Source.from_row(r) for r in rows]
 
 
+def list_youtube_sources() -> list[Source]:
+    with connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM sources WHERE type = 'youtube' AND url IS NOT NULL "
+            "ORDER BY created_at DESC"
+        ).fetchall()
+    return [Source.from_row(row) for row in rows]
+
+
 # --------------------------------------------------------------------------
 # Jobs
 # --------------------------------------------------------------------------
