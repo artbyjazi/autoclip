@@ -25,7 +25,7 @@ from ..db import store
 from ..db.models import Clip, Export, Job, Source, new_id, utcnow
 from ..db.models import Transcript as TranscriptRow
 from ..providers import build_provider, detection_config
-from . import Stage, captions, export, ffmpeg, highlights, prepare, transcribe
+from . import Stage, captions, export, ffmpeg, highlights, prepare, transcribe, youtube_captions
 from .prepare import Silence
 from .reframe import ReframeConfig, build_crop_path
 from .reframe.croppath import CropPath
@@ -221,18 +221,28 @@ class PipelineRunner:
 
         if self.workspace.transcript.exists():
             log.info("Reusing existing transcript for job %s.", self.job.id)
-            transcript = Transcript.load(self.workspace.transcript)
+            cached = Transcript.load(self.workspace.transcript)
             self._finish_stage(stage)
-            return transcript
+            return cached
 
-        self._emit(stage, 0.0, "Transcribing")
-        transcript = transcribe.transcribe(
-            audio,
-            self.settings.whisper,
-            duration_s=self.source.duration_s,
-            on_progress=self._stage_progress(stage),
-            cancelled=self._is_cancelled,
-        )
+        transcript = None
+        if self.source.type == "youtube" and self.settings.ingest.prefer_youtube_captions:
+            transcript = youtube_captions.load(
+                Path(self.source.path).parent,
+                language=self.settings.whisper.language,
+                duration_s=self.source.duration_s,
+            )
+        if transcript is None:
+            self._emit(stage, 0.0, "Transcribing")
+            transcript = transcribe.transcribe(
+                audio,
+                self.settings.whisper,
+                duration_s=self.source.duration_s,
+                on_progress=self._stage_progress(stage),
+                cancelled=self._is_cancelled,
+            )
+        else:
+            self._emit(stage, 0.0, "Using YouTube captions")
 
         if self.settings.whisper.diarization:
             from ..config import HF_TOKEN_KEY, get_secret

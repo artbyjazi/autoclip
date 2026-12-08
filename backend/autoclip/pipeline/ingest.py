@@ -20,7 +20,7 @@ from pathlib import Path
 from .. import paths
 from ..config import IngestSettings
 from ..db.models import Source, new_id
-from . import ffmpeg
+from . import ffmpeg, youtube_captions
 
 log = logging.getLogger(__name__)
 
@@ -80,6 +80,7 @@ def ingest_youtube(
     settings: IngestSettings | None = None,
     *,
     on_progress: Callable[[float], None] | None = None,
+    language: str = "",
 ) -> Source:
     """Download a YouTube video and return a validated source record.
 
@@ -115,14 +116,18 @@ def ingest_youtube(
     if settings.cookies_from_browser:
         # yt-dlp expects a tuple; only the browser name is required.
         options["cookiesfrombrowser"] = (settings.cookies_from_browser,)
-    if settings.prefer_youtube_captions:
-        options["writeautomaticsub"] = True
-        options["subtitleslangs"] = ["en.*"]
-        options["subtitlesformat"] = "json3"
 
     try:
         with yt_dlp.YoutubeDL(options) as ydl:
-            metadata = ydl.extract_info(url, download=True)
+            metadata = ydl.extract_info(url, download=True) or {}
+            if settings.prefer_youtube_captions:
+                youtube_captions.download(
+                    ydl,
+                    metadata,
+                    target_dir,
+                    language=language,
+                    duration_s=float(metadata.get("duration") or 0.0),
+                )
     except yt_dlp.utils.DownloadError as exc:
         shutil.rmtree(target_dir, ignore_errors=True)
         raise _translate_ytdlp_error(exc, settings) from exc
@@ -143,9 +148,9 @@ def ingest_youtube(
         url=url,
         path=str(downloaded),
         filename=downloaded.name,
-        title=(metadata or {}).get("title") or downloaded.stem,
-        channel=(metadata or {}).get("uploader") or (metadata or {}).get("channel"),
-        duration_s=info.duration_s or float((metadata or {}).get("duration") or 0.0),
+        title=metadata.get("title") or downloaded.stem,
+        channel=metadata.get("uploader") or metadata.get("channel"),
+        duration_s=info.duration_s or float(metadata.get("duration") or 0.0),
         width=info.width,
         height=info.height,
         fps=info.fps,
