@@ -44,14 +44,17 @@ async def ingest_youtube(payload: YouTubeIngestIn) -> SourceOut:
     if not ingest.is_youtube_url(payload.url):
         raise HTTPException(status_code=400, detail="That is not a YouTube URL.")
 
-    settings = load_settings().ingest
+    config = load_settings()
+    settings = config.ingest
     if payload.cookies_from_browser is not None:
         settings = settings.model_copy(
             update={"cookies_from_browser": payload.cookies_from_browser}
         )
 
     try:
-        source = await asyncio.to_thread(ingest.ingest_youtube, payload.url, settings)
+        source = await asyncio.to_thread(
+            ingest.ingest_youtube, payload.url, settings, language=config.whisper.language
+        )
     except ingest.IngestError as exc:
         # 422 rather than 500: the request was well-formed, but the content
         # can't be fetched, and the hint tells the user what to change.

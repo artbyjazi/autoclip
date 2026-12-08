@@ -447,7 +447,9 @@ def clip(
     try:
         with console.status("[cyan]Fetching source...", spinner="dots"):
             if ingest.is_youtube_url(target):
-                source = ingest.ingest_youtube(target, settings.ingest)
+                source = ingest.ingest_youtube(
+                    target, settings.ingest, language=settings.whisper.language
+                )
             else:
                 source = ingest.ingest_file(Path(target))
     except ingest.IngestError as exc:

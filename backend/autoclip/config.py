@@ -78,8 +78,8 @@ class IngestSettings(BaseModel):
     #: As of 2026 most anonymous YouTube downloads hit a bot check that only
     #: browser cookies reliably clear, so this is a first-class setting.
     cookies_from_browser: str = ""
-    #: Offer YouTube's own auto-captions as a fast path, skipping Whisper.
-    prefer_youtube_captions: bool = False
+    #: Prefer available YouTube captions over full-source Whisper transcription.
+    prefer_youtube_captions: bool = True
 
 
 class ExportSettings(BaseModel):
