@@ -11,6 +11,7 @@ reflects what actually produces usable selections.
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
 import httpx
 
@@ -45,7 +46,7 @@ class OllamaProvider(LLMProvider):
     def url(self) -> str:
         return (self.base_url or DEFAULT_BASE_URL).rstrip("/")
 
-    async def _complete(self, system: str, user: str, config: DetectionConfig) -> str:
+    async def _complete(self, system: str, user: str, config: DetectionConfig, images: list[Path] | None = None) -> str:
         if not self.model:
             raise ProviderError(
                 "No Ollama model is selected.",
@@ -53,16 +54,47 @@ class OllamaProvider(LLMProvider):
                 hint=f"Pull one first, e.g. `ollama pull {RECOMMENDED_MODELS[0]}`.",
             )
 
+        schema = {
+            "type": "object",
+            "properties": {
+                "clips": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "start_word_index": {"type": "integer"},
+                            "end_word_index": {"type": "integer"},
+                            "title": {"type": "string"},
+                            "hook": {"type": "string"},
+                            "score": {"type": "integer"},
+                            "reason": {"type": "string"}
+                        },
+                        "required": ["start_word_index", "end_word_index", "title", "hook", "score", "reason"],
+                        "additionalProperties": False
+                    }
+                }
+            },
+            "required": ["clips"],
+            "additionalProperties": False
+        }
+
         payload = {
             "model": self.model,
             "system": system,
             "prompt": user,
             "stream": False,
-            # Ollama's JSON mode constrains decoding to valid JSON, which is the
-            # single biggest reliability win for small local models.
-            "format": "json",
+            "format": schema,
             "options": {"temperature": config.temperature},
         }
+        
+        if images:
+            import base64
+            b64_images = []
+            for img in images:
+                if img.exists():
+                    b64_images.append(base64.b64encode(img.read_bytes()).decode("utf-8"))
+            if b64_images:
+                payload["images"] = b64_images
 
         try:
             async with httpx.AsyncClient(timeout=_REQUEST_TIMEOUT) as client:

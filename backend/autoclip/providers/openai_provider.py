@@ -9,6 +9,8 @@ local LM Studio server. "Bring any API key" is mostly this file.
 from __future__ import annotations
 
 import logging
+from pathlib import Path
+from typing import Any
 
 from .base import DetectionConfig, LLMProvider, ProviderError, ProviderStatus
 
@@ -66,29 +68,82 @@ class OpenAIProvider(LLMProvider):
             "localhost" in self.base_url or "127.0.0.1" in self.base_url
         )
 
-    async def _complete(self, system: str, user: str, config: DetectionConfig) -> str:
+    async def _complete(self, system: str, user: str, config: DetectionConfig, images: list[Path] | None = None) -> str:
         client = self._client()
+        
+        user_content: list[dict[str, Any]] = [{"type": "text", "text": user}]
+        if images:
+            import base64
+            for img_path in images:
+                if img_path.exists():
+                    b64 = base64.b64encode(img_path.read_bytes()).decode("utf-8")
+                    mime_type = "image/jpeg" if img_path.suffix.lower() in (".jpg", ".jpeg") else "image/png"
+                    user_content.append({
+                        "type": "image_url",
+                        "image_url": {"url": f"data:{mime_type};base64,{b64}"}
+                    })
+
         request = {
             "model": self.model,
             "temperature": config.temperature,
             "messages": [
                 {"role": "system", "content": system},
-                {"role": "user", "content": user},
+                {"role": "user", "content": user_content},
             ],
         }
-        # Only OpenAI's own endpoint reliably honours this; other vendors 400 on
-        # it, so a failed request is retried once without it.
+        
+        json_schema_format = {
+            "type": "json_schema",
+            "json_schema": {
+                "name": "clip_candidates",
+                "strict": True,
+                "schema": {
+                    "type": "object",
+                    "properties": {
+                        "clips": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "start_word_index": {"type": "integer"},
+                                    "end_word_index": {"type": "integer"},
+                                    "title": {"type": "string"},
+                                    "hook": {"type": "string"},
+                                    "score": {"type": "integer"},
+                                    "reason": {"type": "string"}
+                                },
+                                "required": ["start_word_index", "end_word_index", "title", "hook", "score", "reason"],
+                                "additionalProperties": False
+                            }
+                        }
+                    },
+                    "required": ["clips"],
+                    "additionalProperties": False
+                }
+            }
+        }
+
+        # Only OpenAI's own endpoint reliably honours strict json_schema; other
+        # vendors might 400 on it, so a failed request is retried once without it
+        # (falling back to standard json_object or raw).
         try:
             response = await client.chat.completions.create(
-                **request, response_format={"type": "json_object"}
+                **request, response_format=json_schema_format
             )
         except Exception as exc:
             if _is_unsupported_parameter(exc):
-                log.debug("Endpoint rejected response_format; retrying without it.")
+                log.debug("Endpoint rejected json_schema response_format; retrying with json_object.")
                 try:
-                    response = await client.chat.completions.create(**request)
+                    response = await client.chat.completions.create(**request, response_format={"type": "json_object"})
                 except Exception as retry_exc:
-                    raise _translate(retry_exc, self.name, self.model) from retry_exc
+                    if _is_unsupported_parameter(retry_exc):
+                        log.debug("Endpoint rejected json_object; retrying without format.")
+                        try:
+                            response = await client.chat.completions.create(**request)
+                        except Exception as final_exc:
+                            raise _translate(final_exc, self.name, self.model) from final_exc
+                    else:
+                        raise _translate(retry_exc, self.name, self.model) from retry_exc
             else:
                 raise _translate(exc, self.name, self.model) from exc
 

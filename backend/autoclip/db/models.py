@@ -194,6 +194,7 @@ class Export:
     ratio: str = "9:16"
     style: str = "bold_pop"
     size_bytes: int = 0
+    published_url: str | None = None
     created_at: str = field(default_factory=utcnow)
 
     @classmethod
@@ -205,5 +206,31 @@ class Export:
             ratio=row["ratio"],
             style=row["style"],
             size_bytes=row["size_bytes"],
+            published_url=row["published_url"] if "published_url" in row.keys() else None,
             created_at=row["created_at"],
+        )
+
+
+@dataclass
+class OAuthAccount:
+    id: str
+    provider: str
+    access_token: str
+    refresh_token: str | None = None
+    expires_at: str | None = None
+    username: str = ""
+    created_at: str = field(default_factory=utcnow)
+    updated_at: str = field(default_factory=utcnow)
+
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> OAuthAccount:
+        return cls(
+            id=row["id"],
+            provider=row["provider"],
+            access_token=row["access_token"],
+            refresh_token=row["refresh_token"],
+            expires_at=row["expires_at"],
+            username=row["username"],
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
         )

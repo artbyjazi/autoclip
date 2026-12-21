@@ -100,6 +100,7 @@ class TranscriptWindow:
     last_word: int
     duration_s: float = 0.0
     speakers: list[str] = field(default_factory=list)
+    images: list[Path] = field(default_factory=list)
 
     @property
     def word_count(self) -> int:
@@ -147,7 +148,7 @@ class LLMProvider(ABC):
     # -- to implement ------------------------------------------------------
 
     @abstractmethod
-    async def _complete(self, system: str, user: str, config: DetectionConfig) -> str:
+    async def _complete(self, system: str, user: str, config: DetectionConfig, images: list[Path] | None = None) -> str:
         """Send one prompt and return the raw response text."""
 
     @abstractmethod
@@ -167,7 +168,7 @@ class LLMProvider(ABC):
         system = load_prompt(config.prompt_version)
         user = render_window_prompt(window, config)
 
-        raw = await self._complete(system, user, config)
+        raw = await self._complete(system, user, config, window.images)
         try:
             return self._parse(raw, window)
         except (ValidationError, ValueError) as first_error:
@@ -179,7 +180,7 @@ class LLMProvider(ABC):
                 "Respond again with ONLY the corrected JSON object. No prose, no "
                 "markdown fences."
             )
-            raw = await self._complete(system, repair, config)
+            raw = await self._complete(system, repair, config, window.images)
             try:
                 return self._parse(raw, window)
             except (ValidationError, ValueError) as second_error:
@@ -255,10 +256,9 @@ _JSON_FENCE = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL)
 def extract_json_object(raw: str) -> dict[str, Any]:
     """Pull a JSON object out of a model response.
 
-    Handles the three things models do despite being told not to: wrap the JSON
-    in markdown fences, prepend an explanatory sentence, and append a trailing
-    note. Falls back to brace matching so a stray character outside the object
-    doesn't cost a retry round-trip.
+    Since we enforce native structured outputs via JSON schemas (OpenAI, Gemini, Ollama), 
+    we only need minimal markdown fence stripping for providers like Anthropic 
+    that rely on prefilling.
     """
     text = raw.strip()
     if not text:
@@ -269,8 +269,8 @@ def extract_json_object(raw: str) -> dict[str, Any]:
 
     try:
         parsed = json.loads(text)
-    except json.JSONDecodeError:
-        parsed = _json_by_brace_matching(text)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Failed to parse JSON: {exc}") from exc
 
     if isinstance(parsed, list):
         # Some models skip the wrapper object and return the array directly.
@@ -278,34 +278,3 @@ def extract_json_object(raw: str) -> dict[str, Any]:
     if not isinstance(parsed, dict):
         raise ValueError(f"Expected a JSON object, got {type(parsed).__name__}.")
     return parsed
-
-
-def _json_by_brace_matching(text: str) -> Any:
-    """Extract the first balanced ``{...}`` or ``[...]`` region and parse it."""
-    for opener, closer in (("{", "}"), ("[", "]")):
-        start = text.find(opener)
-        if start == -1:
-            continue
-        depth = 0
-        in_string = False
-        escaped = False
-        for i in range(start, len(text)):
-            char = text[i]
-            if in_string:
-                if escaped:
-                    escaped = False
-                elif char == "\\":
-                    escaped = True
-                elif char == '"':
-                    in_string = False
-                continue
-            if char == '"':
-                in_string = True
-            elif char == opener:
-                depth += 1
-            elif char == closer:
-                depth -= 1
-                if depth == 0:
-                    return json.loads(text[start : i + 1])
-
-    raise ValueError("No JSON object found in the response.")

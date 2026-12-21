@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from pathlib import Path
 
 from .base import DetectionConfig, LLMProvider, ProviderError, ProviderStatus
 
@@ -41,8 +42,9 @@ class GeminiProvider(LLMProvider):
             )
         return genai.Client(api_key=self.api_key)
 
-    async def _complete(self, system: str, user: str, config: DetectionConfig) -> str:
+    async def _complete(self, system: str, user: str, config: DetectionConfig, images: list[Path] | None = None) -> str:
         from google.genai import types
+        from .base import ClipCandidates
 
         client = self._client()
         request_config = types.GenerateContentConfig(
@@ -50,8 +52,18 @@ class GeminiProvider(LLMProvider):
             temperature=config.temperature,
             # Gemini enforces JSON natively, which removes most parse failures.
             response_mime_type="application/json",
+            response_schema=ClipCandidates,
             max_output_tokens=8192,
         )
+        
+        contents = [user]
+        if images:
+            for img_path in images:
+                if img_path.exists():
+                    mime_type = "image/jpeg" if img_path.suffix.lower() in (".jpg", ".jpeg") else "image/png"
+                    contents.append(
+                        types.Part.from_bytes(data=img_path.read_bytes(), mime_type=mime_type)
+                    )
 
         try:
             # The SDK's async surface has moved between releases; running the
@@ -60,7 +72,7 @@ class GeminiProvider(LLMProvider):
             response = await asyncio.to_thread(
                 client.models.generate_content,
                 model=self.model,
-                contents=user,
+                contents=contents,
                 config=request_config,
             )
         except Exception as exc:

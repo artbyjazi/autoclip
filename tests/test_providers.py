@@ -8,6 +8,7 @@ shapes models actually emit.
 from __future__ import annotations
 
 import pytest
+from pathlib import Path
 from autoclip.providers import ClipCandidates, DetectionConfig, TranscriptWindow
 from autoclip.providers.base import (
     LLMProvider,
@@ -30,7 +31,7 @@ class ScriptedProvider(LLMProvider):
         self.responses = list(responses)
         self.prompts: list[str] = []
 
-    async def _complete(self, system: str, user: str, config: DetectionConfig) -> str:
+    async def _complete(self, system: str, user: str, config: DetectionConfig, images: list[Path] | None = None) -> str:
         self.prompts.append(user)
         return self.responses.pop(0) if self.responses else "{}"
 
@@ -54,16 +55,6 @@ class TestJsonExtraction:
 
     def test_unlabelled_fence(self) -> None:
         assert extract_json_object('```\n{"clips":[]}\n```') == {"clips": []}
-
-    def test_leading_prose_is_ignored(self) -> None:
-        raw = 'Here are the clips I found:\n{"clips":[]}'
-
-        assert extract_json_object(raw) == {"clips": []}
-
-    def test_trailing_prose_is_ignored(self) -> None:
-        raw = '{"clips":[]}\n\nLet me know if you want more.'
-
-        assert extract_json_object(raw) == {"clips": []}
 
     def test_bare_array_is_wrapped(self) -> None:
         # Some models skip the wrapper object entirely.

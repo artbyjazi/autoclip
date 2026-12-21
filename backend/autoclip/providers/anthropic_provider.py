@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
+from typing import Any
 
 from .base import DetectionConfig, LLMProvider, ProviderError, ProviderStatus
 
@@ -45,8 +47,25 @@ class AnthropicProvider(LLMProvider):
             kwargs["base_url"] = self.base_url
         return AsyncAnthropic(**kwargs)
 
-    async def _complete(self, system: str, user: str, config: DetectionConfig) -> str:
+    async def _complete(self, system: str, user: str, config: DetectionConfig, images: list[Path] | None = None) -> str:
         client = self._client()
+        
+        user_content: list[dict[str, Any]] = [{"type": "text", "text": user}]
+        if images:
+            import base64
+            for img_path in images:
+                if img_path.exists():
+                    b64 = base64.b64encode(img_path.read_bytes()).decode("utf-8")
+                    mime_type = "image/jpeg" if img_path.suffix.lower() in (".jpg", ".jpeg") else "image/png"
+                    user_content.append({
+                        "type": "image",
+                        "source": {
+                            "type": "base64",
+                            "media_type": mime_type,
+                            "data": b64,
+                        }
+                    })
+
         try:
             message = await client.messages.create(
                 model=self.model,
@@ -54,7 +73,7 @@ class AnthropicProvider(LLMProvider):
                 temperature=config.temperature,
                 system=system,
                 messages=[
-                    {"role": "user", "content": user},
+                    {"role": "user", "content": user_content},
                     # Prefilling the assistant turn with an opening brace is the
                     # cheapest way to stop Claude prepending a sentence of prose.
                     {"role": "assistant", "content": "{"},

@@ -12,9 +12,6 @@ dist/
 .coverage
 htmlcov/
 
-# uv
-uv.lock
-
 # Node / frontend
 node_modules/
 frontend/dist/

@@ -65,7 +65,7 @@ class ScriptedProvider(LLMProvider):
         super().__init__("scripted-model")
         self.calls = 0
 
-    async def _complete(self, system: str, user: str, config: DetectionConfig) -> str:
+    async def _complete(self, system: str, user: str, config: DetectionConfig, images: list[Path] | None = None) -> str:
         raise AssertionError("detect_highlights is overridden; _complete is unused")
 
     async def health_check(self) -> ProviderStatus:
