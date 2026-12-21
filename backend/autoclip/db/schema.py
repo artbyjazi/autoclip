@@ -100,13 +100,31 @@ CREATE INDEX idx_exports_clip ON exports(clip_id);
 """
 
 
+_V2 = """
+CREATE TABLE oauth_accounts (
+    id            TEXT PRIMARY KEY,
+    provider      TEXT NOT NULL CHECK (provider IN ('youtube', 'tiktok')),
+    access_token  TEXT NOT NULL,
+    refresh_token TEXT,
+    expires_at    TEXT,
+    username      TEXT NOT NULL DEFAULT '',
+    created_at    TEXT NOT NULL,
+    updated_at    TEXT NOT NULL
+);
+
+ALTER TABLE exports ADD COLUMN published_url TEXT;
+"""
+
 def _migration_v1(conn: sqlite3.Connection) -> None:
     conn.executescript(_V1)
+
+def _migration_v2(conn: sqlite3.Connection) -> None:
+    conn.executescript(_V2)
 
 
 #: Ordered migrations. Index + 1 is the resulting ``user_version``.
 #: Append only — never edit a migration that has shipped.
-MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [_migration_v1]
+MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [_migration_v1, _migration_v2]
 
 SCHEMA_VERSION = len(MIGRATIONS)
 

@@ -292,6 +292,8 @@ class PipelineRunner:
             job_id=self.job.id,
             silences=silences,
             on_progress=self._stage_progress(stage),
+            source_path=Path(self.source.path) if self.source.has_video else None,
+            frames_dir=self.workspace.root / "frames",
         )
 
         store.replace_clips(self.job.id, clips)

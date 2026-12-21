@@ -265,6 +265,44 @@ def relative_filter_workspace(subtitle_path: Path, fonts_dir: Path) -> tuple[Pat
     return workspace, staged_subtitles.name, staged_fonts.name
 
 
+def extract_frames(source: Path, dest_dir: Path, start_s: float, end_s: float, interval_s: float = 10.0) -> list[Path]:
+    """Extract frames at a given interval between start_s and end_s."""
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    
+    duration = end_s - start_s
+    if duration <= 0:
+        return []
+    
+    fps_rate = f"1/{interval_s}" if interval_s >= 1 else str(1.0 / interval_s)
+    pattern = dest_dir / "frame_%04d.jpg"
+    
+    cmd = [
+        ffmpeg_path(),
+        "-hide_banner",
+        "-nostdin",
+        "-y",
+        "-ss", str(start_s),
+        "-i", str(source),
+        "-t", str(duration),
+        "-vf", f"fps={fps_rate},scale=512:-1",
+        "-q:v", "5",
+        str(pattern)
+    ]
+    
+    log.debug("ffmpeg extract_frames %s", " ".join(cmd[1:]))
+    try:
+        subprocess.run(
+            cmd,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except subprocess.CalledProcessError as exc:
+        raise FFmpegError("Failed to extract frames", command=cmd, stderr=exc.stderr) from exc
+        
+    return sorted(dest_dir.glob("frame_*.jpg"))
+
+
 def run(
     args: Sequence[str],
     *,

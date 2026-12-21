@@ -127,6 +127,8 @@ async def detect(
     job_id: str,
     silences: list[Silence] | None = None,
     on_progress: Callable[[float], None] | None = None,
+    source_path: Path | None = None,
+    frames_dir: Path | None = None,
 ) -> list[Clip]:
     """Run detection across the whole transcript and return ranked clips."""
     windows = build_windows(transcript)
@@ -140,10 +142,24 @@ async def detect(
     completed = 0
     lock = asyncio.Lock()
 
-    async def run_window(window: TranscriptWindow) -> list[ClipCandidate]:
+    async def run_window(index: int, window: TranscriptWindow) -> list[ClipCandidate]:
         nonlocal completed
         async with semaphore:
             try:
+                if source_path and frames_dir:
+                    from . import ffmpeg
+                    window_dir = frames_dir / f"window_{index}"
+                    start_s, end_s = transcript.time_range(window.first_word, window.last_word)
+                    # Extract frames in a thread to avoid blocking the event loop
+                    window.images = await asyncio.to_thread(
+                        ffmpeg.extract_frames,
+                        source_path,
+                        window_dir,
+                        start_s,
+                        end_s,
+                        interval_s=2.0
+                    )
+                
                 result = await provider.detect_highlights(window, config)
                 candidates = result.clips
             except Exception as exc:
@@ -161,7 +177,7 @@ async def detect(
                     on_progress(completed / len(windows))
             return candidates
 
-    results = await asyncio.gather(*(run_window(w) for w in windows))
+    results = await asyncio.gather(*(run_window(i, w) for i, w in enumerate(windows)))
     candidates = [c for group in results for c in group]
 
     if not candidates:

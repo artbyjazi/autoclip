@@ -20,8 +20,49 @@ from .models import (
     JobStatus,
     Source,
     Transcript,
+    OAuthAccount,
     utcnow,
 )
+
+# --------------------------------------------------------------------------
+# OAuth Accounts
+# --------------------------------------------------------------------------
+
+def upsert_oauth_account(account: OAuthAccount) -> OAuthAccount:
+    with connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO oauth_accounts (id, provider, access_token, refresh_token,
+                                        expires_at, username, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                access_token=excluded.access_token,
+                refresh_token=excluded.refresh_token,
+                expires_at=excluded.expires_at,
+                username=excluded.username,
+                updated_at=excluded.updated_at
+            """,
+            (
+                account.id,
+                account.provider,
+                account.access_token,
+                account.refresh_token,
+                account.expires_at,
+                account.username,
+                account.created_at,
+                account.updated_at,
+            )
+        )
+    return account
+
+def get_oauth_account(provider: str) -> OAuthAccount | None:
+    with connection() as conn:
+        row = conn.execute("SELECT * FROM oauth_accounts WHERE provider = ? ORDER BY updated_at DESC LIMIT 1", (provider,)).fetchone()
+    return OAuthAccount.from_row(row) if row else None
+
+def delete_oauth_account(provider: str) -> None:
+    with connection() as conn:
+        conn.execute("DELETE FROM oauth_accounts WHERE provider = ?", (provider,))
 
 # --------------------------------------------------------------------------
 # Sources
@@ -363,8 +404,8 @@ def create_export(export: Export) -> Export:
     with connection() as conn:
         conn.execute(
             """
-            INSERT INTO exports (id, clip_id, path, ratio, style, size_bytes, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO exports (id, clip_id, path, ratio, style, size_bytes, published_url, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 export.id,
@@ -373,6 +414,7 @@ def create_export(export: Export) -> Export:
                 export.ratio,
                 export.style,
                 export.size_bytes,
+                export.published_url,
                 export.created_at,
             ),
         )
@@ -391,3 +433,17 @@ def list_exports(clip_id: str) -> list[Export]:
             "SELECT * FROM exports WHERE clip_id = ? ORDER BY created_at DESC", (clip_id,)
         ).fetchall()
     return [Export.from_row(r) for r in rows]
+
+def update_export(
+    export_id: str,
+    *,
+    published_url: str | None = None,
+) -> None:
+    if published_url is None:
+        return
+        
+    with connection() as conn:
+        conn.execute(
+            "UPDATE exports SET published_url = ? WHERE id = ?",
+            (published_url, export_id),
+        )
